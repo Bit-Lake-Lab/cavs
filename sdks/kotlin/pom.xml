@@ -36,7 +36,7 @@
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <kotlin.version>2.4.21</kotlin.version>
+    <kotlin.version>2.5.0</kotlin.version>
     <kotlin.compiler.jvmTarget>22</kotlin.compiler.jvmTarget>
     <maven.compiler.release>22</maven.compiler.release>
     <serialization.version>1.13.0</serialization.version>
