@@ -150,11 +150,11 @@ submitted through the web form to obtain a numeric asset id:
    ```
 2. Sign in at godotengine.org and open **Asset Library → Submit Asset**, then:
    - **Category**: Tools · **Godot version**: 4.2 (or your minimum)
-   - **Repository**: `https://github.com/orelvis15/cavs-oss`
-   - **Issues URL**: `https://github.com/orelvis15/cavs-oss/issues`
+   - **Repository**: `https://github.com/Bit-Lake-Lab/cavs`
+   - **Issues URL**: `https://github.com/Bit-Lake-Lab/cavs/issues`
    - **Commit**: the hash from step 1
    - **Icon URL**:
-     `https://raw.githubusercontent.com/orelvis15/cavs-oss/main/game-engine-plugins/godot-plugin/addons/cavs/icon.png`
+     `https://raw.githubusercontent.com/Bit-Lake-Lab/cavs/main/game-engine-plugins/godot-plugin/addons/cavs/icon.png`
    - **License**: Apache-2.0 · fill in the name/description.
 3. Wait for moderator approval (up to a few days). Note the asset id in the URL
    (`.../asset-library/asset/<ID>`).

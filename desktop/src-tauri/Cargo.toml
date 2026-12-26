@@ -4,7 +4,7 @@ version = "1.2.0"
 description = "CAVS Desktop — local build/update lab for large files"
 authors = ["Orelvis Lago Vasallo <orelvis15@gmail.com>"]
 license = "Apache-2.0"
-repository = "https://github.com/orelvis15/cavs-oss"
+repository = "https://github.com/Bit-Lake-Lab/cavs"
 edition = "2021"
 rust-version = "1.97"
 
