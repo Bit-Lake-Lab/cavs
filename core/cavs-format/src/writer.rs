@@ -28,6 +28,12 @@ fn compression_pays(stored_len: usize, raw_len: usize) -> bool {
 /// A chunk's chosen stored form: `(stored_bytes, flags)`, or `None` for raw.
 type PreparedChunk = Option<(Vec<u8>, u32)>;
 
+/// Input bytes [`Writer::add_chunks_parallel`] prepares before writing them:
+/// enough chunks to keep every core busy (a thousand at 64 KiB), while the
+/// compressed copies held until the write stay at this size or less instead
+/// of growing with the call.
+const PARALLEL_BATCH_BYTES: usize = 64 << 20;
+
 /// Pick the stored form of one first-occurrence chunk payload: plain zstd,
 /// BG4+zstd, or raw. Returns `(stored_bytes, flags)`; `None` means store raw.
 ///
@@ -155,11 +161,53 @@ impl Writer {
     /// on each range in order — the resulting file is byte-identical; only
     /// wall-clock changes (3–7× faster on real payloads, more at high zstd
     /// levels).
+    ///
+    /// The ranges are prepared and written a slice of about 64 MiB of input
+    /// at a time, so the compressed chunks waiting to be written stay
+    /// bounded however large `data` is (a whole multi-gigabyte file, say).
     pub fn add_chunks_parallel(
         &mut self,
         data: &[u8],
         ranges: &[std::ops::Range<usize>],
     ) -> Result<Vec<u32>> {
+        self.add_chunks_parallel_in_batches(data, ranges, PARALLEL_BATCH_BYTES)
+    }
+
+    /// [`Writer::add_chunks_parallel`], preparing at most about
+    /// `batch_bytes` of input (and never less than one range) before
+    /// writing it.
+    fn add_chunks_parallel_in_batches(
+        &mut self,
+        data: &[u8],
+        ranges: &[std::ops::Range<usize>],
+        batch_bytes: usize,
+    ) -> Result<Vec<u32>> {
+        let mut out = Vec::with_capacity(ranges.len());
+        let mut start = 0;
+        while start < ranges.len() {
+            let mut end = start;
+            let mut bytes = 0usize;
+            while end < ranges.len() && bytes < batch_bytes {
+                bytes += ranges[end].len();
+                end += 1;
+            }
+            self.add_batch_parallel(data, &ranges[start..end], &mut out)?;
+            start = end;
+        }
+        Ok(out)
+    }
+
+    /// Prepare one batch on all cores, then write it in order. A range is
+    /// compressed only if its payload is in neither the store nor earlier in
+    /// the batch — earlier batches are already interned — so splitting a
+    /// call into batches compresses and stores exactly what the serial path
+    /// would.
+    fn add_batch_parallel(
+        &mut self,
+        data: &[u8],
+        ranges: &[std::ops::Range<usize>],
+        out: &mut Vec<u32>,
+    ) -> Result<()> {
         use rayon::prelude::*;
 
         // Identity of every range, in parallel.
@@ -194,7 +242,6 @@ impl Writer {
             .collect();
         let prepared = prepared.map_err(FormatError::Zstd)?;
 
-        let mut out = Vec::with_capacity(ranges.len());
         for ((r, hash), comp) in ranges.iter().zip(hashes).zip(prepared) {
             let raw = &data[r.clone()];
             self.logical_raw += raw.len() as u64;
@@ -220,7 +267,7 @@ impl Writer {
             self.data_len += stored_slice.len() as u64;
             out.push(interned.index());
         }
-        Ok(out)
+        Ok(())
     }
 
     /// Add one chunk payload. Returns its chunk-table index. Duplicate
@@ -476,4 +523,80 @@ fn encode_integrity(i: &Integrity) -> Vec<u8> {
     put_u64(&mut buf, i.total_raw);
     put_u64(&mut buf, i.total_stored);
     buf
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ops::Range;
+
+    fn noise(len: usize, seed: u32) -> Vec<u8> {
+        let mut state = seed;
+        (0..len)
+            .map(|_| {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                (state >> 24) as u8
+            })
+            .collect()
+    }
+
+    /// Compressible and incompressible chunks, repeats inside and across
+    /// any batch split, and chunks below the compression floor.
+    fn payload() -> (Vec<u8>, Vec<Range<usize>>) {
+        let parts: Vec<Vec<u8>> = vec![
+            vec![0x5a; 40_000],
+            noise(30_000, 1),
+            vec![0x5a; 40_000],
+            noise(300, 2),
+            noise(30_000, 1),
+            b"tiny".to_vec(),
+            [vec![7u8; 20_000], noise(20_000, 3)].concat(),
+            vec![0x5a; 40_000],
+            noise(90_000, 4),
+        ];
+        let mut data = Vec::new();
+        let mut ranges = Vec::new();
+        for part in parts {
+            let start = data.len();
+            data.extend_from_slice(&part);
+            ranges.push(start..data.len());
+        }
+        (data, ranges)
+    }
+
+    fn pack(path: &Path, data: &[u8], ranges: &[Range<usize>], batch: Option<usize>) -> Vec<u32> {
+        let mut w = Writer::create(path, [5u8; 16], 1000, true).unwrap();
+        let idxs = match batch {
+            Some(batch_bytes) => w
+                .add_chunks_parallel_in_batches(data, ranges, batch_bytes)
+                .unwrap(),
+            None => ranges
+                .iter()
+                .map(|r| w.add_chunk(&data[r.clone()]).unwrap())
+                .collect(),
+        };
+        w.finish().unwrap();
+        idxs
+    }
+
+    #[test]
+    fn batched_parallel_ingest_matches_serial_ingest_byte_for_byte() {
+        let dir = tempfile::tempdir().unwrap();
+        let (data, ranges) = payload();
+        let serial = dir.path().join("serial.cavs");
+        let serial_idxs = pack(&serial, &data, &ranges, None);
+        let serial_bytes = std::fs::read(&serial).unwrap();
+        // One range per batch, splits that land between a payload and its
+        // repeat, and one batch for everything.
+        for batch_bytes in [1, 35_000, 70_000, 100_000, usize::MAX] {
+            let path = dir.path().join(format!("batched-{batch_bytes}.cavs"));
+            let idxs = pack(&path, &data, &ranges, Some(batch_bytes));
+            assert_eq!(idxs, serial_idxs, "indices, batch {batch_bytes}");
+            assert_eq!(
+                std::fs::read(&path).unwrap(),
+                serial_bytes,
+                "file, batch {batch_bytes}"
+            );
+        }
+    }
 }

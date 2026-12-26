@@ -6,6 +6,7 @@
 use crate::error::{Result, SdkError};
 use crate::fsutil::{is_executable, walk_sorted, IgnoreRules};
 use crate::progress::OpCtx;
+use cavs_analyzer::walk::FileBytes;
 use cavs_chunker::ChunkMode;
 use cavs_format::{SegmentRecord, TrackKind, TrackRecord, Writer, SEGMENT_FLAG_RANDOM_ACCESS};
 use serde::Deserialize;
@@ -215,7 +216,8 @@ pub fn run(ctx: &OpCtx, request: &Value) -> Result<Value> {
             continue;
         }
 
-        let data = std::fs::read(&full)?;
+        // Mapped, not read: a large file is never held in memory whole.
+        let data = FileBytes::open(&full)?;
         files += 1;
         {
             use sha2::{Digest, Sha256};

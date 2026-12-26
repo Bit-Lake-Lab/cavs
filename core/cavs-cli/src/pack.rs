@@ -12,6 +12,7 @@
 use crate::profile::{self, ChunkProfile, CostWeights};
 use crate::{classify, ffmpeg, report, ChunkModeArg};
 use anyhow::{bail, Context, Result};
+use cavs_analyzer::walk::FileBytes;
 use cavs_chunker::ChunkMode;
 use cavs_format::{SegmentRecord, TrackKind, TrackRecord, Writer, SEGMENT_FLAG_RANDOM_ACCESS};
 use std::collections::HashSet;
@@ -340,8 +341,9 @@ pub fn pack_raw(inputs: &[PathBuf], output: &Path, opts: &PackOptions) -> Result
             }
             candidate
         };
+        // Mapped, not read: the input is never held in memory whole.
         let data =
-            std::fs::read(input).with_context(|| format!("cannot read {}", input.display()))?;
+            FileBytes::open(input).with_context(|| format!("cannot read {}", input.display()))?;
         eprintln!(
             "[pack] {} ({} bytes) as raw asset track",
             input.display(),

@@ -19,6 +19,7 @@ use crate::ignore::IgnoreRules;
 use crate::profile::ChunkProfile;
 use crate::report;
 use anyhow::{bail, Context, Result};
+use cavs_analyzer::walk::FileBytes;
 use cavs_chunker::ChunkMode;
 use cavs_format::{SegmentRecord, TrackKind, TrackRecord, Writer, SEGMENT_FLAG_RANDOM_ACCESS};
 use std::path::{Path, PathBuf};
@@ -88,8 +89,9 @@ pub fn pack_dir(input: &Path, output: &Path, opts: &PackDirOptions) -> Result<()
             continue;
         }
 
+        // Mapped, not read: a large file is never held in memory whole.
         let data =
-            std::fs::read(&full).with_context(|| format!("cannot read {}", full.display()))?;
+            FileBytes::open(&full).with_context(|| format!("cannot read {}", full.display()))?;
         files += 1;
         total_bytes += data.len() as u64;
         {
