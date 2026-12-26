@@ -10,6 +10,7 @@ mod db;
 mod error;
 mod server;
 mod storage;
+mod timestamp;
 
 use appstate::AppState;
 

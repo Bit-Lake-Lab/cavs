@@ -7,7 +7,7 @@
 use crate::appstate::AppState;
 use crate::db::{self, OperationRecord, Project};
 use crate::error::DesktopError;
-use crate::{server, storage};
+use crate::{server, storage, timestamp};
 use cavs_sdk_core::ProgressEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -109,7 +109,7 @@ pub fn create_project(
     }
     storage::ensure_dir(Path::new(&folder))?;
 
-    let now = chrono::Local::now().to_rfc3339();
+    let now = timestamp::now_utc();
     let rec = Project {
         id: uuid::Uuid::new_v4().to_string(),
         name,
@@ -137,7 +137,7 @@ pub fn update_project(
     }
     storage::ensure_dir(Path::new(&project.output_folder))?;
     let mut updated = project;
-    updated.updated_at = chrono::Local::now().to_rfc3339();
+    updated.updated_at = timestamp::now_utc();
     updated.icon = updated.icon.filter(|s| !s.is_empty());
     let conn = state.db.lock().unwrap();
     db::update_project(&conn, &updated)?;
@@ -306,7 +306,7 @@ pub async fn run_operation(
         .with_technical(e)
     })?;
 
-    let now = chrono::Local::now().to_rfc3339();
+    let now = timestamp::now_utc();
     let (status, result, error) = match outcome {
         Ok(data) => ("completed".to_string(), data, None),
         Err(e) => (

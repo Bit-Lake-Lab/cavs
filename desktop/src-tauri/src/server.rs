@@ -127,7 +127,7 @@ pub async fn start(dir: String, port: u16) -> Result<RunningServer, String> {
     Ok(RunningServer {
         port,
         dir,
-        started_at: chrono::Local::now().to_rfc3339(),
+        started_at: crate::timestamp::now_utc(),
         shutdown: Some(tx),
         stats,
         logs,
@@ -158,7 +158,7 @@ async fn record(
 
     let mut guard = logs.lock().unwrap();
     guard.push(RequestLog {
-        time: chrono::Local::now().format("%H:%M:%S").to_string(),
+        time: crate::timestamp::local_time_of_day(),
         method,
         path,
         status,

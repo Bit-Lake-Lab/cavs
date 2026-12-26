@@ -107,7 +107,72 @@ fn init(conn: &Connection) -> Result<(), DesktopError> {
     )
     .map_err(DesktopError::db)?;
 
+    // Migration: timestamps in the stored form (see `timestamp`). Earlier
+    // versions wrote local time with the machine's offset and 0, 3, 6 or 9
+    // fractional digits, so text order — what `ORDER BY` uses — was not time
+    // order once the offset changed (daylight saving, travel). Like the steps
+    // above it runs at every open: only rows not yet in the stored form are
+    // read, so a converted database costs a scan of three columns (the
+    // operations one from the index) and no write, and rows an older build
+    // writes after a downgrade are converted at the next start. A failure
+    // leaves every row as it was and does not stop the app: the values still
+    // display correctly.
+    match normalize_timestamps(conn) {
+        Ok(m) if m.unparseable > 0 => eprintln!(
+            "cavs-desktop: {} stored timestamp(s) are not RFC 3339; left as they were",
+            m.unparseable
+        ),
+        Ok(_) => {}
+        Err(e) => eprintln!("cavs-desktop: could not convert stored timestamps to UTC: {e}"),
+    }
+
     Ok(())
+}
+
+/// Every column that holds a timestamp from `timestamp::now_utc`.
+const TIMESTAMP_COLUMNS: [(&str, &str); 3] = [
+    ("projects", "created_at"),
+    ("projects", "updated_at"),
+    ("operations", "created_at"),
+];
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct TimestampMigration {
+    rewritten: usize,
+    unparseable: usize,
+}
+
+/// Rewrites every timestamp not in the stored form into it, in one
+/// transaction. Values that are not an RFC 3339 instant are left untouched.
+fn normalize_timestamps(conn: &Connection) -> rusqlite::Result<TimestampMigration> {
+    let tx = conn.unchecked_transaction()?;
+    let mut migration = TimestampMigration::default();
+    for (table, column) in TIMESTAMP_COLUMNS {
+        let pending: Vec<(i64, String)> = tx
+            .prepare(&format!(
+                "SELECT rowid, {column} FROM {table}
+                 WHERE typeof({column}) = 'text' AND {column} NOT GLOB ?1"
+            ))?
+            .query_map([crate::timestamp::SQL_GLOB], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        if pending.is_empty() {
+            continue;
+        }
+        let mut update = tx.prepare(&format!(
+            "UPDATE {table} SET {column} = ?1 WHERE rowid = ?2"
+        ))?;
+        for (rowid, value) in pending {
+            match crate::timestamp::normalize(&value) {
+                Some(utc) => {
+                    update.execute(params![utc, rowid])?;
+                    migration.rewritten += 1;
+                }
+                None => migration.unparseable += 1,
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(migration)
 }
 
 // ---------------------------------------------------------------------------
@@ -267,4 +332,179 @@ pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<(), Desk
         params![key, value],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn memory_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        init(&conn).unwrap();
+        conn
+    }
+
+    fn migrated(rewritten: usize, unparseable: usize) -> TimestampMigration {
+        TimestampMigration {
+            rewritten,
+            unparseable,
+        }
+    }
+
+    fn project(id: &str, created_at: &str, updated_at: &str) -> Project {
+        Project {
+            id: id.into(),
+            name: id.into(),
+            icon: None,
+            engine: "cavs".into(),
+            output_folder: "/tmp/out".into(),
+            created_at: created_at.into(),
+            updated_at: updated_at.into(),
+        }
+    }
+
+    fn operation(id: &str, project_id: &str, created_at: &str) -> OperationRecord {
+        OperationRecord {
+            id: id.into(),
+            project_id: project_id.into(),
+            section: "pack".into(),
+            kind: "pack".into(),
+            title: id.into(),
+            status: "completed".into(),
+            created_at: created_at.into(),
+            params: Value::Null,
+            result: Value::Null,
+            artifact_dir: "/tmp/out".into(),
+            error: None,
+            files: Vec::new(),
+        }
+    }
+
+    fn operation_ids(conn: &Connection, project_id: &str) -> Vec<String> {
+        let ops = list_operations(conn, project_id, "pack").unwrap();
+        ops.into_iter().map(|r| r.id).collect()
+    }
+
+    fn project_ids(conn: &Connection) -> Vec<String> {
+        let projects = list_projects(conn).unwrap();
+        projects.into_iter().map(|p| p.id).collect()
+    }
+
+    fn created_at(conn: &Connection, id: &str) -> String {
+        get_operation(conn, id).unwrap().unwrap().created_at
+    }
+
+    #[test]
+    fn old_operation_timestamps_become_ordered_utc() {
+        let conn = memory_db();
+        // As earlier versions wrote them: local time with the offset of the
+        // moment (summer time, winter time, abroad...), 0/3/6/9 digits.
+        let old = [
+            ("a", "2026-10-25T02:30:00+02:00"),
+            ("b", "2026-10-25T02:10:00.123+01:00"),
+            ("c", "2026-10-24T21:05:00.250-04:00"),
+            ("d", "2026-10-25T01:20:00.987654321+00:00"),
+            ("e", "2026-10-25T06:45:00.500000+05:30"),
+        ];
+        let utc = [
+            ("a", "2026-10-25T00:30:00.000000Z"),
+            ("b", "2026-10-25T01:10:00.123000Z"),
+            ("c", "2026-10-25T01:05:00.250000Z"),
+            ("d", "2026-10-25T01:20:00.987654Z"),
+            ("e", "2026-10-25T01:15:00.500000Z"),
+        ];
+        for (id, at) in old {
+            insert_operation(&conn, &operation(id, "p", at)).unwrap();
+        }
+        // Text order, not time order.
+        assert_eq!(operation_ids(&conn, "p"), ["e", "a", "b", "d", "c"]);
+
+        assert_eq!(normalize_timestamps(&conn).unwrap(), migrated(5, 0));
+        for (id, at) in utc {
+            assert_eq!(created_at(&conn, id), at, "{id}");
+        }
+        assert_eq!(operation_ids(&conn, "p"), ["d", "e", "b", "c", "a"]);
+
+        // Opening again converts nothing and changes nothing.
+        init(&conn).unwrap();
+        assert_eq!(normalize_timestamps(&conn).unwrap(), migrated(0, 0));
+        for (id, at) in utc {
+            assert_eq!(created_at(&conn, id), at, "{id}");
+        }
+    }
+
+    #[test]
+    fn old_project_timestamps_become_ordered_utc() {
+        let conn = memory_db();
+        let summer = project(
+            "summer",
+            "2026-03-01T10:00:00+01:00",
+            "2026-03-29T03:30:00+02:00",
+        );
+        let london = project(
+            "london",
+            "2026-03-01T09:30:00.125+00:00",
+            "2026-03-29T01:59:00.500+00:00",
+        );
+        insert_project(&conn, &summer).unwrap();
+        insert_project(&conn, &london).unwrap();
+        // Text order, not time order.
+        assert_eq!(project_ids(&conn), ["summer", "london"]);
+
+        assert_eq!(normalize_timestamps(&conn).unwrap(), migrated(4, 0));
+        assert_eq!(project_ids(&conn), ["london", "summer"]);
+        let summer = get_project(&conn, "summer").unwrap().unwrap();
+        assert_eq!(summer.created_at, "2026-03-01T09:00:00.000000Z");
+        assert_eq!(summer.updated_at, "2026-03-29T01:30:00.000000Z");
+        let london = get_project(&conn, "london").unwrap().unwrap();
+        assert_eq!(london.created_at, "2026-03-01T09:30:00.125000Z");
+        assert_eq!(london.updated_at, "2026-03-29T01:59:00.500000Z");
+    }
+
+    #[test]
+    fn unparseable_timestamps_are_left_untouched() {
+        let conn = memory_db();
+        for (id, at) in [
+            ("fine", "2026-10-25T02:30:00+02:00"),
+            ("words", "not a date"),
+            ("no-offset", "2026-10-25 10:00"),
+        ] {
+            insert_operation(&conn, &operation(id, "p", at)).unwrap();
+        }
+        // Not even text: skipped, and does not make the migration fail.
+        conn.execute(
+            "INSERT INTO projects (id, name, engine, output_folder, created_at, updated_at)
+             VALUES ('blob', 'blob', 'cavs', '/tmp/out', X'00', '2026-10-25T00:30:00Z')",
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(normalize_timestamps(&conn).unwrap(), migrated(2, 2));
+        assert_eq!(created_at(&conn, "fine"), "2026-10-25T00:30:00.000000Z");
+        assert_eq!(created_at(&conn, "words"), "not a date");
+        assert_eq!(created_at(&conn, "no-offset"), "2026-10-25 10:00");
+        let (kind, updated): (String, String) = conn
+            .query_row(
+                "SELECT typeof(created_at), updated_at FROM projects WHERE id = 'blob'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(kind, "blob");
+        assert_eq!(updated, "2026-10-25T00:30:00.000000Z");
+
+        assert_eq!(normalize_timestamps(&conn).unwrap(), migrated(0, 2));
+        assert_eq!(created_at(&conn, "words"), "not a date");
+        assert_eq!(created_at(&conn, "no-offset"), "2026-10-25 10:00");
+    }
+
+    #[test]
+    fn new_timestamps_are_already_in_the_stored_form() {
+        let conn = memory_db();
+        let now = crate::timestamp::now_utc();
+        insert_project(&conn, &project("p", &now, &now)).unwrap();
+        insert_operation(&conn, &operation("op", "p", &now)).unwrap();
+        assert_eq!(normalize_timestamps(&conn).unwrap(), migrated(0, 0));
+        assert_eq!(created_at(&conn, "op"), now);
+    }
 }
