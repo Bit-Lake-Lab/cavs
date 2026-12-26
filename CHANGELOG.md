@@ -30,6 +30,20 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Packing no longer holds whole input files in memory.** `cavs pack --raw`,
+  `cavs pack-dir`, the SDKs' `packDirectory` and the raw `--prev` build of
+  `--profile auto` read each input file whole, so packing a 20 GB build needed
+  20 GB of RAM. They now memory-map every regular file of 1 MiB or more
+  (`cavs_analyzer::walk::FileBytes`); its pages stay in the page cache, where
+  the system can reclaim them. Smaller files, empty files, pipes and files
+  that cannot be mapped are still read. And `cavs-format`'s
+  `Writer::add_chunks_parallel` prepares and writes about 64 MiB of input at
+  a time instead of holding the compressed chunks of the whole call until
+  the end. The `.cavs` files are byte-identical. Packing a 1 GiB file
+  (macOS, peak memory footprint): random bytes, 1.12 GB to 40 MB; base64
+  text, 2.23 GB to 149 MB. A mapped input must not change while it is being
+  packed; one truncated meanwhile stops the packer with `SIGBUS`.
+
 - **`cavs-store`: closing a pack no longer reads it back.** A pack's id is the
   BLAKE3 of the whole file; `PackWriter::finish_with` computed it by reading
   the pack from disk once it was synced, a second pass on one core over every
