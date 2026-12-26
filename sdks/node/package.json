@@ -25,7 +25,7 @@
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "koffi": "^2.9.0"
+    "koffi": "^3.5.1"
   },
   "optionalDependencies": {
     "@orelvis15/cavs-sdk-linux-x64": "1.8.0",
@@ -35,7 +35,7 @@
     "@orelvis15/cavs-sdk-win32-x64": "1.8.0"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
-    "typescript": "^5.5.0"
+    "@types/node": "^20.19.43",
+    "typescript": "^7.1.2"
   }
 }

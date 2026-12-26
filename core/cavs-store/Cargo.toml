@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 description = "Content-addressable store with reference counting and garbage collection for CAVS."
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 keywords = ["cavs", "content-addressable", "dedup", "storage", "cas"]
 categories = ["filesystem", "caching"]
@@ -15,7 +14,7 @@ cavs-hash = { workspace = true, features = ["parallel"] }
 cavs-proto = { workspace = true }
 libc = "0.2"
 rayon = { workspace = true }
-memmap2 = "0.9"
+memmap2 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

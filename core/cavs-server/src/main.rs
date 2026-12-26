@@ -66,8 +66,11 @@ struct Cli {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // Two rustls crypto providers exist in the dependency tree; pick one
-    // explicitly (idempotent — ignore if something already installed one).
+    // Pick the rustls crypto provider explicitly rather than by crate
+    // features (idempotent — ignore if something already installed one).
+    // rustls 0.23.48 deprecated ring for lacking post-quantum key exchange;
+    // it stays the provider until CAVS moves its clients and servers together.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let cli = Cli::parse();
     let state = Arc::new(match &cli.store {
@@ -124,7 +127,7 @@ async fn main() -> Result<()> {
                     )
                 })?;
             println!("listening on https://{addr}");
-            axum_server::from_tcp_rustls(listener, config)
+            axum_server::from_tcp_rustls(listener, config)?
                 .serve(app.into_make_service())
                 .await?;
         }
@@ -148,7 +151,7 @@ fn ensure_self_signed(dir: &PathBuf) -> Result<(PathBuf, PathBuf)> {
         ])
         .context("generating self-signed certificate")?;
         std::fs::write(&cert_path, cert.cert.pem())?;
-        std::fs::write(&key_path, cert.key_pair.serialize_pem())?;
+        std::fs::write(&key_path, cert.signing_key.serialize_pem())?;
         eprintln!(
             "[server] self-signed TLS cert written to {}",
             cert_path.display()

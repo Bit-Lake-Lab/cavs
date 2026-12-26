@@ -92,7 +92,8 @@ const fns = {
 };
 
 export type Pointer = unknown;
-export type ProgressHandle = koffi.IKoffiRegisteredCallback;
+/** Registered callback handle returned by `koffi.register()`. */
+export type ProgressHandle = ReturnType<typeof koffi.register>;
 
 export const native = {
   version(): string {

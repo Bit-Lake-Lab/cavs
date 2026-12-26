@@ -5,6 +5,30 @@
 use anyhow::{Context, Result};
 use std::io::Read as _;
 use std::path::PathBuf;
+use std::sync::Arc;
+
+/// An HTTP agent with CAVS's TLS setup: rustls on ring, Mozilla's roots.
+///
+/// The crypto provider is handed to the agent rather than looked up as a
+/// process-wide default, so the engine works the same inside a host
+/// application (the SDKs load it through the C ABI) that never installs one.
+pub fn http_agent() -> ureq::Agent {
+    // rustls 0.23.48 deprecated its ring provider because ring has no
+    // post-quantum key exchange. ring is still what every CAVS client and
+    // server negotiates with; moving to aws-lc-rs is a separate decision
+    // (it adds a C build to the SDK native libraries).
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls = ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(Arc::new(provider))
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        // What ureq 2 bounded a connect to by default; ureq 3 has no bound.
+        .timeout_connect(Some(std::time::Duration::from_secs(30)))
+        .build()
+        .new_agent()
+}
 
 pub enum StaticSource {
     Http {
@@ -19,12 +43,15 @@ pub enum StaticSource {
 }
 
 impl StaticSource {
-    /// A convenience constructor with a default ureq agent and no auth.
+    /// A convenience constructor with [`http_agent`] and no auth.
     pub fn new(base: &str) -> Self {
-        Self::with_agent(base, ureq::Agent::new())
+        Self::with_agent(base, http_agent())
     }
 
     /// Interpret `base` as an http(s) URL or a filesystem path (no auth).
+    ///
+    /// The agent is a [`ureq`] 3 agent (re-exported as `cavs_fetch::ureq`);
+    /// [`http_agent`] builds one with the TLS setup the engine uses itself.
     pub fn with_agent(base: &str, agent: ureq::Agent) -> Self {
         if base.starts_with("http://") || base.starts_with("https://") {
             StaticSource::Http {
@@ -40,7 +67,7 @@ impl StaticSource {
     /// Like [`Self::new`] but attaches a bearer token to http(s) requests.
     /// `token` is ignored for filesystem bases.
     pub fn with_auth(base: &str, token: Option<String>) -> Self {
-        match Self::with_agent(base, ureq::Agent::new()) {
+        match Self::with_agent(base, http_agent()) {
             StaticSource::Http { base, agent, .. } => StaticSource::Http {
                 base,
                 agent,
@@ -51,9 +78,12 @@ impl StaticSource {
     }
 
     /// Attach the bearer header to a request when this source carries a token.
-    fn authed(auth: &Option<String>, req: ureq::Request) -> ureq::Request {
+    fn authed(
+        auth: &Option<String>,
+        req: ureq::RequestBuilder<ureq::typestate::WithoutBody>,
+    ) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
         match auth {
-            Some(t) => req.set("Authorization", &format!("Bearer {t}")),
+            Some(t) => req.header("Authorization", format!("Bearer {t}")),
             None => req,
         }
     }
@@ -68,12 +98,13 @@ impl StaticSource {
                 match Self::authed(auth, agent.get(&url)).call() {
                     Ok(resp) => {
                         let mut out = Vec::new();
-                        resp.into_reader()
+                        resp.into_body()
+                            .into_reader()
                             .read_to_end(&mut out)
                             .with_context(|| format!("reading {url}"))?;
                         Ok(Some(out))
                     }
-                    Err(ureq::Error::Status(404 | 410, _)) => Ok(None),
+                    Err(ureq::Error::StatusCode(404 | 410)) => Ok(None),
                     Err(e) => Err(anyhow::anyhow!("GET {url}: {e}")),
                 }
             }
@@ -98,7 +129,8 @@ impl StaticSource {
                     .call()
                     .map_err(|e| anyhow::anyhow!("GET {url}: {e}"))?;
                 let mut out = Vec::new();
-                resp.into_reader()
+                resp.into_body()
+                    .into_reader()
                     .read_to_end(&mut out)
                     .with_context(|| format!("reading {url}"))?;
                 Ok(out)
@@ -116,11 +148,12 @@ impl StaticSource {
                 let url = format!("{base}/{rel}");
                 let end = offset + len - 1;
                 let range = format!("bytes={offset}-{end}");
-                let resp = Self::authed(auth, agent.get(&url).set("range", &range))
+                let resp = Self::authed(auth, agent.get(&url).header("range", &range))
                     .call()
                     .map_err(|e| anyhow::anyhow!("GET {url} [{range}]: {e}"))?;
                 let mut out = Vec::with_capacity(len as usize);
-                resp.into_reader()
+                resp.into_body()
+                    .into_reader()
                     .read_to_end(&mut out)
                     .with_context(|| format!("reading range of {url}"))?;
                 // A host that ignored Range returns the whole object; slice.

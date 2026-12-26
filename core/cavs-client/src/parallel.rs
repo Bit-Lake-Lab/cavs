@@ -132,16 +132,16 @@ fn fetch_one(
     let hex = to_hex(hash);
     let url = format!("{server}/api/assets/{asset}/chunks/{hex}");
     let resp = retry::with_retry(&format!("GET {url}"), || {
-        agent.get(&url).set(ACCEPT_STORED_HEADER, "1").call()
+        agent.get(&url).header(ACCEPT_STORED_HEADER, "1").call()
     })?;
-    let compression: u8 = resp
-        .header(COMPRESSION_HEADER)
+    let header = |name: &str| resp.headers().get(name).and_then(|v| v.to_str().ok());
+    let compression: u8 = header(COMPRESSION_HEADER)
         .and_then(|s| s.parse().ok())
         .unwrap_or(cavs_proto::WIRE_COMPRESSION_NONE);
-    let len_raw: Option<usize> = resp.header(RAW_LEN_HEADER).and_then(|s| s.parse().ok());
+    let len_raw: Option<usize> = header(RAW_LEN_HEADER).and_then(|s| s.parse().ok());
 
     let mut wire = Vec::new();
-    resp.into_reader().read_to_end(&mut wire)?;
+    resp.into_body().into_reader().read_to_end(&mut wire)?;
     let wire_len = wire.len();
 
     let raw = match compression {

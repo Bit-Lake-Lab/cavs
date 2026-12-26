@@ -128,14 +128,17 @@ fn pack_with_bootstrap(d: &Path, name: &str, payload: &[u8]) -> PathBuf {
 fn manifest_blake3(url: &str, asset: &str) -> String {
     use std::io::Read as _;
     let resp = ureq::get(&format!("{url}/api/assets/{asset}/manifest"))
-        .set(
+        .header(
             "accept",
             "application/vnd.cavs.manifest-v2, application/json;q=0.5",
         )
         .call()
         .expect("manifest fetch failed");
     let mut bytes = Vec::new();
-    resp.into_reader().read_to_end(&mut bytes).unwrap();
+    resp.into_body()
+        .into_reader()
+        .read_to_end(&mut bytes)
+        .unwrap();
     cavs_hash::to_hex(&cavs_hash::hash_chunk(&bytes))
 }
 

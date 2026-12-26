@@ -6,7 +6,6 @@ license.workspace = true
 authors.workspace = true
 description = "Offline reconstruction plans (.cavsplan): deterministic diff, portable patches and journaled applies for CAVS."
 repository.workspace = true
-homepage.workspace = true
 keywords = ["cavs", "diff", "patch", "delta", "offline"]
 categories = ["compression", "algorithms"]
 

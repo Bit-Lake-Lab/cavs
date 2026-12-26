@@ -84,11 +84,14 @@ fn pseudo_random(len: usize, seed: u32) -> Vec<u8> {
 fn get_manifest(url: &str, accept: Option<&str>) -> Vec<u8> {
     let mut req = ureq::get(url);
     if let Some(accept) = accept {
-        req = req.set("accept", accept);
+        req = req.header("accept", accept);
     }
     let resp = req.call().expect("manifest request failed");
     let mut out = Vec::new();
-    resp.into_reader().read_to_end(&mut out).unwrap();
+    resp.into_body()
+        .into_reader()
+        .read_to_end(&mut out)
+        .unwrap();
     out
 }
 
