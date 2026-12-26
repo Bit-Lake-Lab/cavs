@@ -206,9 +206,10 @@ const COMPRESS_SAMPLE_BUDGET: usize = 32 * 1024 * 1024;
 
 /// The previous version to measure chunk reuse against.
 pub enum PrevVersion {
-    /// Raw bytes of the previous build: re-chunked with each candidate
-    /// profile (models repacking the whole series with the new profile).
-    Raw(Vec<u8>),
+    /// Raw bytes of the previous build (memory-mapped when large): re-chunked
+    /// with each candidate profile (models repacking the whole series with
+    /// the new profile).
+    Raw(cavs_analyzer::walk::FileBytes),
     /// The chunk hashes of the previously *published* `.cavs`: reuse is
     /// measured against reality, so only profiles whose boundaries line up
     /// with the served version score any reuse. This keeps profile choice
@@ -326,7 +327,8 @@ pub fn load_prev(path: &std::path::Path) -> Result<PrevVersion> {
         let set: HashSet<ChunkHash> = reader.chunks().iter().map(|c| c.hash).collect();
         return Ok(PrevVersion::ChunkSet(set));
     }
-    let data = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let data = cavs_analyzer::walk::FileBytes::open(path)
+        .with_context(|| format!("cannot read {}", path.display()))?;
     Ok(PrevVersion::Raw(data))
 }
 
@@ -394,7 +396,7 @@ mod tests {
 
         let estimates: Vec<ProfileEstimate> = ChunkProfile::ALL
             .iter()
-            .map(|&p| estimate(&v2, Some(&PrevVersion::Raw(v1.clone())), p, 3))
+            .map(|&p| estimate(&v2, Some(&PrevVersion::Raw(v1.clone().into())), p, 3))
             .collect();
         let best = choose_best(&estimates, &CostWeights::live_updates());
         assert!(
@@ -438,7 +440,7 @@ mod tests {
 
         let estimates: Vec<ProfileEstimate> = ChunkProfile::ALL
             .iter()
-            .map(|&p| estimate(&v2, Some(&PrevVersion::Raw(v1.clone())), p, 3))
+            .map(|&p| estimate(&v2, Some(&PrevVersion::Raw(v1.clone().into())), p, 3))
             .collect();
         let best = choose_best(&estimates, &CostWeights::live_updates());
         assert!(
@@ -475,7 +477,7 @@ mod tests {
             let patch = pseudo_random(512, 900 + i);
             v2[off..off + patch.len()].copy_from_slice(&patch);
         }
-        let prev = PrevVersion::Raw(v1.clone());
+        let prev = PrevVersion::Raw(v1.clone().into());
         for (n1, n3) in [
             (ChunkProfile::FastCdc64K, ChunkProfile::FastCdc64KN3),
             (ChunkProfile::FastCdc128K, ChunkProfile::FastCdc128KN3),
@@ -532,7 +534,7 @@ mod tests {
         let v = pseudo_random(2 * 1024 * 1024, 5);
         let e = estimate(
             &v,
-            Some(&PrevVersion::Raw(v.clone())),
+            Some(&PrevVersion::Raw(v.clone().into())),
             ChunkProfile::FastCdc64K,
             3,
         );
