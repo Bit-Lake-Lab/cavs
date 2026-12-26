@@ -20,7 +20,8 @@ export default defineConfig({
   },
   build: {
     target: "es2021",
-    minify: "esbuild",
+    // Vite 8's default minifier (Oxc); esbuild is no longer bundled.
+    minify: true,
     sourcemap: false,
   },
 });
