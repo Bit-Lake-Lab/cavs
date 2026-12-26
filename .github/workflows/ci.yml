@@ -135,3 +135,45 @@ jobs:
       - name: Test
         working-directory: sdks/node
         run: npm test
+
+  # The libFuzzer harness (fuzz/) needs nightly and is not a workspace
+  # member, so no other job builds it and it could stop compiling unnoticed.
+  # Build every target, then run each one briefly with debug assertions (and
+  # so overflow checks) on: a decoder that crashes, overflows or trips an
+  # assertion on easily found input fails the job, and the input that did it
+  # is uploaded. A smoke test, not a substitute for long fuzzing runs.
+  fuzz:
+    name: fuzz · build + smoke run
+    runs-on: ubuntu-latest
+    env:
+      # Overrides rust-toolchain.toml for every step, rust-cache's key included.
+      RUSTUP_TOOLCHAIN: nightly
+      CARGO_FUZZ_VERSION: 0.13.2
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      # A no-op when rust-cache restored this version into ~/.cargo/bin.
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --version "$CARGO_FUZZ_VERSION" --locked
+      - name: Build fuzz targets
+        working-directory: fuzz
+        run: cargo fuzz build --debug-assertions
+      - name: Run each target for 20 s
+        working-directory: fuzz
+        run: |
+          set -euo pipefail
+          for target in $(cargo fuzz list); do
+            echo "::group::$target"
+            cargo fuzz run --debug-assertions "$target" -- -max_total_time=20
+            echo "::endgroup::"
+          done
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
+          if-no-files-found: ignore
