@@ -13,9 +13,21 @@
 
 use jiff::{Timestamp, ZonedDateTime};
 
+/// SQLite `GLOB` pattern matching the stored form, so already converted rows
+/// can be skipped without reading them into Rust.
+pub const SQL_GLOB: &str = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T\
+                            [0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9][0-9][0-9][0-9]Z";
+
 /// The current time in the stored form.
 pub fn now_utc() -> String {
     format_utc(Timestamp::now())
+}
+
+/// Any RFC 3339 timestamp with an offset (`Z` or `±HH:MM`, any number of
+/// fractional digits) in the stored form, or `None` if `value` is not one.
+/// Fractional digits beyond the sixth are truncated.
+pub fn normalize(value: &str) -> Option<String> {
+    value.parse::<Timestamp>().ok().map(format_utc)
 }
 
 /// The local wall-clock time of day, e.g. `14:03:27`. For display only:
@@ -88,6 +100,60 @@ mod tests {
         texts.sort();
         let sorted: Vec<String> = stamps.into_iter().map(format_utc).collect();
         assert_eq!(texts, sorted);
+    }
+
+    #[test]
+    fn sql_glob_matches_the_stored_form() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        let matches = |s: &str| -> bool {
+            conn.query_row("SELECT ?1 GLOB ?2", [s, SQL_GLOB], |r| r.get(0))
+                .unwrap()
+        };
+        assert!(matches(&now_utc()));
+        assert!(matches("2026-12-26T22:50:00.000000Z"));
+        assert!(!matches("2026-12-26T22:50:00.000Z"));
+        assert!(!matches("2026-12-26T22:50:00.000000+00:00"));
+        assert!(!matches("2026-12-26T23:50:00.123456789+01:00"));
+        assert!(!matches("2026-12-26T22:50:00.000000Zx"));
+    }
+
+    #[test]
+    fn normalize_reads_any_offset_and_precision() {
+        let cases = [
+            ("2026-12-26T23:50:00+01:00", "2026-12-26T22:50:00.000000Z"),
+            ("2026-12-26T23:50:00.5+01:00", "2026-12-26T22:50:00.500000Z"),
+            (
+                "2026-12-26T23:50:00.123+01:00",
+                "2026-12-26T22:50:00.123000Z",
+            ),
+            (
+                "2026-12-26T18:50:00.123456-04:00",
+                "2026-12-26T22:50:00.123456Z",
+            ),
+            (
+                "2026-12-27T04:20:00.123456789+05:30",
+                "2026-12-26T22:50:00.123456Z",
+            ),
+            ("2026-12-26T22:50:00+00:00", "2026-12-26T22:50:00.000000Z"),
+            ("2026-12-26T22:50:00Z", "2026-12-26T22:50:00.000000Z"),
+            ("2026-12-26T22:50:00.123456Z", "2026-12-26T22:50:00.123456Z"),
+        ];
+        for (input, want) in cases {
+            assert_eq!(normalize(input).as_deref(), Some(want), "{input}");
+        }
+    }
+
+    #[test]
+    fn normalize_rejects_what_is_not_an_instant() {
+        for input in [
+            "",
+            "not a date",
+            "2026-12-26",
+            "2026-12-26T22:50:00", // no offset: the instant is unknown
+            "2026-12-26 22:50",
+        ] {
+            assert_eq!(normalize(input), None, "{input:?}");
+        }
     }
 
     #[test]

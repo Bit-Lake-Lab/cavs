@@ -134,6 +134,16 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   packs and, once none is left, returns `info` to format 1; the empty `packs`
   directory stays. See the upgrade notes above.
 
+### Fixed
+
+- Desktop app: projects and history entries stay in the order they happened
+  across a daylight-saving change or a trip abroad. Timestamps were stored as
+  local time with the offset of the moment, and the lists sort them as text;
+  they are now stored in UTC with exactly six fractional digits
+  (`2026-12-26T22:50:00.123456Z`), and the app converts the ones an existing
+  database holds when it opens it. `chrono`, flagged unmaintained
+  (RUSTSEC-2026-0543), is replaced by `jiff`.
+
 ## [1.8.0] — zstd 0.14, re-encoding repack, sync modes, cheaper ledger saves
 
 ### Added
