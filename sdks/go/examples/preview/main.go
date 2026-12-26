@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/orelvis15/cavs-oss/sdks/go/cavs"
+	"github.com/Bit-Lake-Lab/cavs/sdks/go/v2/cavs"
 )
 
 func main() {

@@ -5,8 +5,8 @@ CAVS CLI uses through a stable C ABI (via cgo) — it does not shell out to the
 CLI. See [SDKS.md](SDKS.md) for the shared architecture, envelope, operations
 and error model.
 
-- Module: `github.com/orelvis15/cavs-oss/sdks/go`
-- Import path: `github.com/orelvis15/cavs-oss/sdks/go/cavs`
+- Module: `github.com/Bit-Lake-Lab/cavs/sdks/go/v2`
+- Import path: `github.com/Bit-Lake-Lab/cavs/sdks/go/v2/cavs`
 
 ## Requirements
 
@@ -18,7 +18,7 @@ and error model.
 ## Install
 
 ```sh
-go get github.com/orelvis15/cavs-oss/sdks/go
+go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2
 ```
 
 Because the SDK uses cgo, the native library and header must be present at
@@ -46,7 +46,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/orelvis15/cavs-oss/sdks/go/cavs"
+	"github.com/Bit-Lake-Lab/cavs/sdks/go/v2/cavs"
 )
 
 func main() {

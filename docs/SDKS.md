@@ -153,8 +153,8 @@ library supports:
 
 | | Go | Kotlin/JVM | Node/TypeScript |
 |---|---|---|---|
-| Package | `github.com/orelvis15/cavs-oss/sdks/go` | `io.github.orelvis15:cavs-sdk` | `@orelvis15/cavs-sdk` |
-| Install | `go get github.com/orelvis15/cavs-oss/sdks/go` | Gradle/Maven dependency | `npm install @orelvis15/cavs-sdk` |
+| Package | `github.com/Bit-Lake-Lab/cavs/sdks/go/v2` | `io.github.orelvis15:cavs-sdk` | `@orelvis15/cavs-sdk` |
+| Install | `go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2` | Gradle/Maven dependency | `npm install @orelvis15/cavs-sdk` |
 | Bridge | cgo | Java FFM (JEP 454) | koffi |
 | Runtime requirement | Go 1.21+, C toolchain | Java 22+ | Node.js |
 | Async model | Synchronous methods driven by a background native job; `context.Context` propagates cancellation | Synchronous methods + `*Async` variants returning `CompletableFuture` | `Promise`-returning methods |

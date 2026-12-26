@@ -18,6 +18,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `repack` is called, and a store that is never repacked stays at format 1,
   readable by both. To go back to an earlier version, call
   `FsObjectStore::unpack` first and check that `UnpackReport::format` is 1.
+- **Go SDK: the module path is now `github.com/Bit-Lake-Lab/cavs/sdks/go/v2`.**
+  The repository moved to the Bit-Lake-Lab organization, and a 2.x tag needs
+  the `/v2` suffix. Change imports from
+  `github.com/orelvis15/cavs-oss/sdks/go/cavs` to
+  `github.com/Bit-Lake-Lab/cavs/sdks/go/v2/cavs`; the 1.x versions stay
+  available under the old path.
+- **Node SDK: Node.js 22 or later.** Node 20 is out of support.
+- **Kotlin/JVM SDK: built with JDK 25 (LTS).** The jar still targets Java 22,
+  the release that finalized the FFM API, so the minimum runtime is unchanged.
 
 ### Changed
 

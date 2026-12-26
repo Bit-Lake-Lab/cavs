@@ -1,6 +1,6 @@
 # CAVS — Content-Addressable Verified Streaming
 
-[![CI](https://github.com/orelvis15/cavs-oss/actions/workflows/ci.yml/badge.svg)](https://github.com/orelvis15/cavs-oss/actions/workflows/ci.yml)
+[![CI](https://github.com/Bit-Lake-Lab/cavs/actions/workflows/ci.yml/badge.svg)](https://github.com/Bit-Lake-Lab/cavs/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 **Latest versions** — each product releases on its own independent version train (badges track the latest published release automatically):
@@ -11,7 +11,7 @@
 [![Godot plugin](https://img.shields.io/github/v/release/Bit-Lake-Lab/cavs?filter=plugins-*&label=godot%20plugin&color=2ea043)](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins)
 [![Desktop app](https://img.shields.io/github/v/release/Bit-Lake-Lab/cavs?filter=desktop-*&label=desktop&color=2ea043)](https://github.com/Bit-Lake-Lab/cavs/releases?q=desktop)
 
-**Get it** — **Core / CLI:** `cargo install cavs-cli` · **SDKs:** [npm](https://www.npmjs.com/package/@orelvis15/cavs-sdk) · [Maven Central](https://central.sonatype.com/artifact/io.github.orelvis15/cavs-sdk) · [pkg.go.dev](https://pkg.go.dev/github.com/orelvis15/cavs-oss/sdks/go) · **Godot plugin:** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins) · **Desktop (Windows / macOS / Linux):** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=desktop)
+**Get it** — **Core / CLI:** `cargo install cavs-cli` · **SDKs:** [npm](https://www.npmjs.com/package/@orelvis15/cavs-sdk) · [Maven Central](https://central.sonatype.com/artifact/io.github.orelvis15/cavs-sdk) · [pkg.go.dev](https://pkg.go.dev/github.com/Bit-Lake-Lab/cavs/sdks/go/v2) · **Godot plugin:** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins) · **Desktop (Windows / macOS / Linux):** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=desktop)
 
 The core and the SDKs share a version (the SDKs bind the core through a C ABI); the engine plugins and the desktop app version independently. See [RELEASING.md](docs/RELEASING.md) for how the release trains work.
 
@@ -197,7 +197,7 @@ the paper, [`docs/PAPER.md`](docs/PAPER.md).
 ### Build
 
 ```sh
-git clone https://github.com/orelvis15/cavs-oss.git && cd cavs-oss
+git clone https://github.com/Bit-Lake-Lab/cavs.git && cd cavs
 cargo build --release
 ```
 
@@ -543,7 +543,7 @@ All three expose the same operations — `analyze`, `preview`,
 `estimateSavings` and (v1.4.0) `fetchStatic` — with a consistent error model.
 
 ```go
-// Go — github.com/orelvis15/cavs-oss/sdks/go
+// Go — github.com/Bit-Lake-Lab/cavs/sdks/go/v2
 client, _ := cavs.New()
 defer client.Close()
 preview, _ := client.Preview(ctx, cavs.PreviewRequest{OldPath: "Build_v1", NewPath: "Build_v2"})

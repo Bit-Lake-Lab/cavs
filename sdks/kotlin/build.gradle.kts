@@ -8,13 +8,23 @@ plugins {
 group = "io.github.orelvis15"
 version = "1.8.0"
 
+// Build and test on the current LTS JDK, but emit Java 22 bytecode: the FFM
+// native bridge (JEP 454) is final in Java 22, so that stays the minimum
+// runtime for consumers.
 kotlin {
-    // The FFM native bridge (JEP 454) is finalized in Java 22.
-    jvmToolchain(22)
+    jvmToolchain(25)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_22)
+    }
 }
 
 java {
     withSourcesJar()
+    targetCompatibility = JavaVersion.VERSION_22
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(22)
 }
 
 repositories {
@@ -56,12 +66,11 @@ configurations["examplesImplementation"].extendsFrom(configurations["implementat
 configurations["examplesRuntimeOnly"].extendsFrom(configurations["runtimeOnly"])
 
 // A small helper that wires up native access and the CAVS_SDK_LIBRARY
-// override the same way the test task does. The example classes are compiled
-// for Java 22, so run them on the Java 22 toolchain launcher rather than
-// whatever JVM Gradle itself happens to run on.
+// override the same way the test task does. Run them on the build's LTS
+// toolchain launcher rather than whatever JVM Gradle itself happens to run on.
 val javaToolchainService = extensions.getByType<JavaToolchainService>()
 val exampleLauncher = javaToolchainService.launcherFor {
-    languageVersion.set(JavaLanguageVersion.of(22))
+    languageVersion.set(JavaLanguageVersion.of(25))
 }
 
 fun registerExample(taskName: String, entryPoint: String) {
@@ -86,7 +95,7 @@ publishing {
             pom {
                 name = "CAVS SDK"
                 description = "Kotlin/JVM SDK for CAVS, over the native Rust core via the C ABI"
-                url = "https://github.com/orelvis15/cavs-oss"
+                url = "https://github.com/Bit-Lake-Lab/cavs"
                 licenses {
                     license {
                         name = "Apache-2.0"

@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/orelvis15/cavs-oss.git",
+    "url": "https://github.com/Bit-Lake-Lab/cavs.git",
     "directory": "sdks/node"
   },
   "main": "dist/src/index.js",
@@ -15,7 +15,7 @@
     "native/cavs_sdk.h"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -28,14 +28,14 @@
     "koffi": "^3.5.1"
   },
   "optionalDependencies": {
-    "@orelvis15/cavs-sdk-linux-x64": "1.8.0",
-    "@orelvis15/cavs-sdk-linux-arm64": "1.8.0",
-    "@orelvis15/cavs-sdk-darwin-x64": "1.8.0",
     "@orelvis15/cavs-sdk-darwin-arm64": "1.8.0",
+    "@orelvis15/cavs-sdk-darwin-x64": "1.8.0",
+    "@orelvis15/cavs-sdk-linux-arm64": "1.8.0",
+    "@orelvis15/cavs-sdk-linux-x64": "1.8.0",
     "@orelvis15/cavs-sdk-win32-x64": "1.8.0"
   },
   "devDependencies": {
-    "@types/node": "^20.19.43",
+    "@types/node": "^22.20.8",
     "typescript": "^7.1.2"
   }
 }

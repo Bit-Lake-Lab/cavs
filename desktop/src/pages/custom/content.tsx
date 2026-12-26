@@ -8,7 +8,7 @@ import { PageShell } from "./PageShell";
 import type { CustomPageProps } from "./types";
 
 const ISSUE_URL = "https://github.com/Bit-Lake-Lab/cavs/issues";
-const DOCS_URL = "https://github.com/orelvis15/cavs-oss";
+const DOCS_URL = "https://github.com/Bit-Lake-Lab/cavs";
 
 // ---------------- Projects ----------------
 export function Projects({ sectionId, navigate }: CustomPageProps) {

@@ -42,4 +42,4 @@ let wire = encode_manifest_v2(&manifest)?;
 ```
 
 The byte-level specification lives in
-[`docs/FORMAT.md`](https://github.com/orelvis15/cavs-oss/blob/main/docs/FORMAT.md).
+[`docs/FORMAT.md`](https://github.com/Bit-Lake-Lab/cavs/blob/main/docs/FORMAT.md).
