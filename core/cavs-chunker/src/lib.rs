@@ -204,6 +204,114 @@ mod tests {
         assert_eq!(via_mode, direct);
     }
 
+    /// Golden boundaries, recorded with fastcdc 3.2.1 (the version every
+    /// stream before CAVS 1.9 was published with). Unlike the test above,
+    /// this one does not ask the library what the right answer is, so a
+    /// fastcdc upgrade that moved a single cut point fails here. Never update
+    /// these numbers to make an upgrade pass: a moved boundary means existing
+    /// stores stop deduplicating against new versions.
+    #[test]
+    fn cdc_profiles_keep_their_published_boundaries() {
+        let mut data = vec![0u8; 4 * 1024 * 1024];
+        let mut state = 0xfeedfaceu32;
+        for b in data.iter_mut() {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            *b = (state >> 24) as u8;
+        }
+        let ends = |min: usize, avg: usize, max: usize, norm: u8| -> Vec<usize> {
+            let mode = ChunkMode::Cdc {
+                min: min * 1024,
+                avg: avg * 1024,
+                max: max * 1024,
+                norm,
+            };
+            split(&data, mode).iter().map(|r| r.end).collect()
+        };
+        let digest = |ends: &[usize]| {
+            let mut h = 0xcbf29ce484222325u64;
+            for e in ends {
+                for b in (*e as u64).to_le_bytes() {
+                    h ^= b as u64;
+                    h = h.wrapping_mul(0x100000001b3);
+                }
+            }
+            h
+        };
+
+        // The default profile (fastcdc-64k), cut point by cut point.
+        let expected_default: [usize; 54] = [
+            82244, 148655, 271234, 413611, 482696, 525626, 678540, 801770, 868523, 936963, 1028740,
+            1126299, 1215155, 1291130, 1384294, 1435380, 1564441, 1599733, 1821135, 1854410,
+            1920574, 1948800, 2044324, 2127955, 2194700, 2311717, 2435844, 2514867, 2532402,
+            2561400, 2648004, 2723683, 2801810, 2829275, 2919839, 3037413, 3133386, 3208886,
+            3291634, 3371084, 3431473, 3478444, 3536572, 3572536, 3615340, 3671683, 3742716,
+            3774018, 3871243, 3927162, 3967395, 4092475, 4179524, 4194304,
+        ];
+        assert_eq!(ends(16, 64, 256, NORM_DEFAULT), expected_default);
+
+        // Every other published CDC profile, as (count, FNV-1a of the ends).
+        let profiles: [(&str, usize, usize, usize, u8, usize, u64); 6] = [
+            (
+                "fastcdc-16k",
+                4,
+                16,
+                64,
+                NORM_TIGHT,
+                238,
+                0x7ed464eea04bf501,
+            ),
+            (
+                "fastcdc-32k",
+                8,
+                32,
+                128,
+                NORM_TIGHT,
+                122,
+                0x5838889595c958df,
+            ),
+            (
+                "fastcdc-128k",
+                32,
+                128,
+                512,
+                NORM_DEFAULT,
+                28,
+                0x945bd395c9247e86,
+            ),
+            (
+                "fastcdc-256k",
+                64,
+                256,
+                1024,
+                NORM_DEFAULT,
+                15,
+                0xe5ea4f46728e7555,
+            ),
+            (
+                "fastcdc-64k-n3",
+                16,
+                64,
+                256,
+                NORM_TIGHT,
+                60,
+                0x23493f18faf8c448,
+            ),
+            (
+                "fastcdc-128k-n3",
+                32,
+                128,
+                512,
+                NORM_TIGHT,
+                30,
+                0x13cad6d1bd04e3ef,
+            ),
+        ];
+        for (name, min, avg, max, norm, count, fnv) in profiles {
+            let got = ends(min, avg, max, norm);
+            assert_eq!((got.len(), digest(&got)), (count, fnv), "{name} moved");
+        }
+    }
+
     #[test]
     fn norm_tight_covers_input_and_narrows_sizes() {
         let mut data = vec![0u8; 8 * 1024 * 1024];
