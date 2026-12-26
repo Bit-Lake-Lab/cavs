@@ -177,3 +177,36 @@ jobs:
           name: fuzz-artifacts
           path: fuzz/artifacts
           if-no-files-found: ignore
+
+  # Every target the release workflow ships, on the runner it ships from,
+  # built the way release.yml builds it (debug here, to keep it quick). The
+  # other jobs only build for Linux x86_64 (and test the storage crates on
+  # Windows), so a dependency whose C code or build script breaks on one
+  # target would otherwise surface at tag time, not on the pull request.
+  release-targets:
+    name: build · ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,    target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-14,         target: aarch64-apple-darwin }
+          - { os: macos-14,         target: x86_64-apple-darwin }
+          - { os: windows-latest,   target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      # Both macOS targets build on macos-14: keep their caches apart.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build binaries
+        run: >
+          cargo build --target ${{ matrix.target }}
+          --bin cavs --bin cavs-server --bin cavs-client --bin cavs-lfs-agent
+      - name: Build SDK native library
+        run: cargo build --target ${{ matrix.target }} -p cavs-ffi
