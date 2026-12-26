@@ -75,7 +75,7 @@ See [`examples/README.md`](examples/README.md) for the full list.
 Gradle (primary):
 
 ```sh
-gradle test           # requires a Java 22 toolchain + CAVS_SDK_LIBRARY
+gradle test           # builds on a Java 25 toolchain (the jar targets Java 22+); needs CAVS_SDK_LIBRARY
 ```
 
 Maven:

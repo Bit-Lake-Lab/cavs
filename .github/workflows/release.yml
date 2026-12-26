@@ -244,7 +244,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '22'
+          java-version: '25'
 
       - name: Download native artifacts
         uses: actions/download-artifact@v8
@@ -338,7 +338,7 @@ jobs:
           set -euo pipefail
           VERSION="${{ github.ref_name }}"
           TAG="sdks/go/${VERSION}"
-          # `go get github.com/orelvis15/cavs-oss/sdks/go@<VERSION>` resolves
+          # `go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2@<VERSION>` resolves
           # this submodule tag on the tagged commit.
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
             echo "tag ${TAG} already exists"
@@ -401,7 +401,7 @@ jobs:
           # v1.5.0: cavs-store now depends on cavs-proto (static manifest
           # export), so cavs-proto moved ahead of cavs-store; cavs-lfs-agent
           # (the Git LFS transfer agent) is a leaf binary published last.
-          for crate in cavs-hash cavs-chunker cavs-proto cavs-store cavs-format \
+          for crate in cavs-hash cavs-object cavs-chunker cavs-proto cavs-store cavs-format \
                        cavs-manifest cavs-signature cavs-rebuild-plan cavs-plan \
                        cavs-analyzer cavs-workspace cavs-fetch cavs-sdk-core cavs-ffi \
                        cavs-cli cavs-server cavs-client cavs-lfs-agent; do
