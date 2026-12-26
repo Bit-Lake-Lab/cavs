@@ -40,7 +40,7 @@ jobs:
           - { os: macos-14,         target: x86_64-apple-darwin,       lib: libcavs_sdk.dylib }
           - { os: windows-latest,   target: x86_64-pc-windows-msvc,    lib: cavs_sdk.dll }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -67,7 +67,7 @@ jobs:
             tar czf "$DIST.tar.gz" "$DIST"
           fi
       - name: Upload native artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sdk-native-${{ matrix.target }}
           path: |
@@ -80,7 +80,7 @@ jobs:
     name: package godot plugin
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve version
         id: ver
         shell: bash
@@ -96,7 +96,7 @@ jobs:
       - name: Build installable zip
         run: sh game-engine-plugins/godot-plugin/package.sh "${{ steps.ver.outputs.version }}"
       - name: Upload plugin artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: plugin-godot
           path: game-engine-plugins/godot-plugin/dist/*.zip
@@ -108,7 +108,7 @@ jobs:
     needs: sdk-native
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve version
         id: ver
         shell: bash
@@ -117,7 +117,7 @@ jobs:
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           echo "version=${TAG#plugins-v}" >> "$GITHUB_OUTPUT"
       - name: Download native artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: native-artifacts
           pattern: sdk-native-*
@@ -135,7 +135,7 @@ jobs:
           sh game-engine-plugins/unity-plugin/package.sh \
             "${{ steps.ver.outputs.version }}" "$GITHUB_WORKSPACE/native-extracted"
       - name: Upload plugin artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: plugin-unity
           path: game-engine-plugins/unity-plugin/dist/*.zip
@@ -147,7 +147,7 @@ jobs:
     needs: sdk-native
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Resolve version
         id: ver
         shell: bash
@@ -156,7 +156,7 @@ jobs:
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           echo "version=${TAG#plugins-v}" >> "$GITHUB_OUTPUT"
       - name: Download native artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: native-artifacts
           pattern: sdk-native-*
@@ -173,7 +173,7 @@ jobs:
           sh game-engine-plugins/unreal-plugin/package.sh \
             "${{ steps.ver.outputs.version }}" "$GITHUB_WORKSPACE/native-extracted"
       - name: Upload plugin artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: plugin-unreal
           path: game-engine-plugins/unreal-plugin/dist/*.zip
@@ -192,13 +192,13 @@ jobs:
           set -euo pipefail
           echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
       - name: Download plugin zips
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: plugins
           pattern: plugin-*
           merge-multiple: true
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: CAVS engine plugins ${{ steps.ver.outputs.tag }}
