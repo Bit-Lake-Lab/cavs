@@ -365,6 +365,22 @@ mod tests {
         out
     }
 
+    /// Estimates every profile with the measured encode time zeroed.
+    /// `encode_ms` is wall-clock, so on a loaded machine it varies by more
+    /// than the margin some choices are decided by (8 MiB of random bytes:
+    /// Fixed1M beats Fixed512K by ~400 score units, under 8 ms of encode).
+    /// The tests that check a choice look at the modeled terms only; the
+    /// encode term is checked on its own, with fixed values, below.
+    fn estimate_all(data: &[u8], prev: Option<&PrevVersion>) -> Vec<ProfileEstimate> {
+        ChunkProfile::ALL
+            .iter()
+            .map(|&p| ProfileEstimate {
+                encode_ms: 0,
+                ..estimate(data, prev, p, 3)
+            })
+            .collect()
+    }
+
     #[test]
     fn profile_labels_roundtrip() {
         for p in ChunkProfile::ALL {
@@ -376,10 +392,7 @@ mod tests {
     #[test]
     fn incompressible_payload_prefers_large_chunks_for_cold_install() {
         let data = pseudo_random(8 * 1024 * 1024, 11);
-        let estimates: Vec<ProfileEstimate> = ChunkProfile::ALL
-            .iter()
-            .map(|&p| estimate(&data, None, p, 3))
-            .collect();
+        let estimates = estimate_all(&data, None);
         let best = choose_best(&estimates, &CostWeights::cold_install());
         // Random bytes: storage is ~identical across profiles, so the
         // manifest term must push the choice to the largest chunks.
@@ -394,10 +407,7 @@ mod tests {
         let mut v2 = pseudo_random(64, 999);
         v2.extend_from_slice(&v1);
 
-        let estimates: Vec<ProfileEstimate> = ChunkProfile::ALL
-            .iter()
-            .map(|&p| estimate(&v2, Some(&PrevVersion::Raw(v1.clone().into())), p, 3))
-            .collect();
+        let estimates = estimate_all(&v2, Some(&PrevVersion::Raw(v1.into())));
         let best = choose_best(&estimates, &CostWeights::live_updates());
         assert!(
             matches!(
@@ -438,10 +448,7 @@ mod tests {
             v2[off..off + patch.len()].copy_from_slice(&patch);
         }
 
-        let estimates: Vec<ProfileEstimate> = ChunkProfile::ALL
-            .iter()
-            .map(|&p| estimate(&v2, Some(&PrevVersion::Raw(v1.clone().into())), p, 3))
-            .collect();
+        let estimates = estimate_all(&v2, Some(&PrevVersion::Raw(v1.into())));
         let best = choose_best(&estimates, &CostWeights::live_updates());
         assert!(
             matches!(best, ChunkProfile::FastCdc16K | ChunkProfile::FastCdc32K),
@@ -459,6 +466,32 @@ mod tests {
             small.update_egress_bytes,
             old_default.update_egress_bytes
         );
+    }
+
+    /// The encode term still counts in the score: between candidates that
+    /// cost the same on every modeled term, the faster encode wins under
+    /// both default weightings.
+    #[test]
+    fn encode_time_decides_between_otherwise_equal_profiles() {
+        let data = pseudo_random(1024 * 1024, 3);
+        let base = estimate(&data, None, ChunkProfile::Fixed1M, 3);
+        let slow = ProfileEstimate {
+            profile: ChunkProfile::Fixed1M,
+            encode_ms: 50,
+            ..base.clone()
+        };
+        let fast = ProfileEstimate {
+            profile: ChunkProfile::Fixed512K,
+            encode_ms: 10,
+            ..base
+        };
+        for weights in [CostWeights::live_updates(), CostWeights::cold_install()] {
+            assert!(score(&fast, &weights) < score(&slow, &weights));
+            assert_eq!(
+                choose_best(&[slow.clone(), fast.clone()], &weights),
+                ChunkProfile::Fixed512K
+            );
+        }
     }
 
     /// The 1.4.0 -n3 profiles reuse the n1 sizes with tight normalization.
