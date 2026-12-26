@@ -14,10 +14,18 @@ const INITIAL_BACKOFF_MS: u64 = 250;
 const MAX_BACKOFF_MS: u64 = 8_000;
 
 /// Whether an HTTP failure is worth retrying unchanged.
+///
+/// A bad URL, a certificate that does not verify, a redirect loop or an
+/// oversized body fails the same way every time, so those are not retried.
 pub fn is_retryable(err: &ureq::Error) -> bool {
     match err {
-        ureq::Error::Status(code, _) => matches!(code, 429 | 500 | 502 | 503 | 504),
-        ureq::Error::Transport(_) => true,
+        ureq::Error::StatusCode(code) => matches!(code, 429 | 500 | 502 | 503 | 504),
+        ureq::Error::Io(_)
+        | ureq::Error::Timeout(_)
+        | ureq::Error::HostNotFound
+        | ureq::Error::ConnectionFailed
+        | ureq::Error::Protocol(_) => true,
+        _ => false,
     }
 }
 
@@ -86,10 +94,7 @@ mod tests {
         let mut calls = 0;
         let r: Result<()> = with_retry("op", || {
             calls += 1;
-            Err(ureq::Error::Status(
-                404,
-                ureq::Response::new(404, "Not Found", "nope").unwrap(),
-            ))
+            Err(ureq::Error::StatusCode(404))
         });
         assert!(r.is_err());
         assert_eq!(calls, 1);
@@ -106,10 +111,7 @@ mod tests {
         let started = std::time::Instant::now();
         let r: Result<()> = with_retry("op", || {
             calls += 1;
-            Err(ureq::Error::Status(
-                503,
-                ureq::Response::new(503, "Service Unavailable", "busy").unwrap(),
-            ))
+            Err(ureq::Error::StatusCode(503))
         });
         assert_eq!(calls, MAX_ATTEMPTS);
         // Four backoffs of 250/500/1000/2000 ms, each jittered down to 75%.
@@ -126,15 +128,25 @@ mod tests {
         let r = with_retry("op", || {
             calls += 1;
             if calls < 3 {
-                Err(ureq::Error::Status(
-                    502,
-                    ureq::Response::new(502, "Bad Gateway", "eh").unwrap(),
-                ))
+                Err(ureq::Error::StatusCode(502))
             } else {
                 Ok(42)
             }
         });
         assert_eq!(r.unwrap(), 42);
         assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn transient_transport_errors_retry_and_permanent_ones_do_not() {
+        assert!(is_retryable(&ureq::Error::ConnectionFailed));
+        assert!(is_retryable(&ureq::Error::HostNotFound));
+        assert!(is_retryable(&ureq::Error::Io(std::io::Error::from(
+            std::io::ErrorKind::ConnectionReset
+        ))));
+        assert!(!is_retryable(&ureq::Error::BadUri("nope".into())));
+        assert!(!is_retryable(&ureq::Error::TooManyRedirects));
+        assert!(!is_retryable(&ureq::Error::BodyExceedsLimit(1)));
+        assert!(!is_retryable(&ureq::Error::StatusCode(404)));
     }
 }

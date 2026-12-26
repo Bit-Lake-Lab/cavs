@@ -102,9 +102,7 @@ pub fn split(input: &[u8], mode: ChunkMode) -> Vec<Range<usize>> {
                 2 => fastcdc::v2020::Normalization::Level2,
                 _ => fastcdc::v2020::Normalization::Level3,
             };
-            let chunker = fastcdc::v2020::FastCDC::with_level(
-                input, min as u32, avg as u32, max as u32, level,
-            );
+            let chunker = fastcdc::v2020::FastCDC::with_level(input, min, avg, max, level);
             chunker.map(|c| c.offset..c.offset + c.length).collect()
         }
     }

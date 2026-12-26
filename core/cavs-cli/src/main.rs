@@ -2354,8 +2354,9 @@ fn main() -> Result<()> {
 }
 
 fn keygen(output: &std::path::Path) -> Result<()> {
-    use rand_core::OsRng;
-    let key = ed25519_dalek::SigningKey::generate(&mut OsRng);
+    let mut seed = [0u8; 32];
+    getrandom::fill(&mut seed).map_err(|e| anyhow::anyhow!("reading the system RNG: {e}"))?;
+    let key = ed25519_dalek::SigningKey::from_bytes(&seed);
     let secret_hex: String = key.to_bytes().iter().map(|b| format!("{b:02x}")).collect();
     let public_hex: String = key
         .verifying_key()

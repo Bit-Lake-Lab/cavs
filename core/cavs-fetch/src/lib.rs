@@ -27,7 +27,10 @@ mod source;
 
 pub use cache::ChunkCache;
 pub use meta::{MetaStats, MetadataResolver};
-pub use source::StaticSource;
+pub use source::{http_agent, StaticSource};
+/// The HTTP client [`StaticSource::with_agent`] takes an agent of, so callers
+/// build one against the same major version.
+pub use ureq;
 
 use adaptive::{AimdController, Gate, INITIAL_CONCURRENCY, MAX_CONCURRENCY, MIN_CONCURRENCY};
 use anyhow::{bail, Context, Result};

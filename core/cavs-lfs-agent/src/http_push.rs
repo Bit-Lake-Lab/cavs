@@ -19,6 +19,24 @@
 
 use anyhow::{bail, Context, Result};
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// An HTTP agent on rustls/ring with a bounded connect time.
+fn agent(connect_timeout: Duration) -> ureq::Agent {
+    // ring: see `cavs_fetch::http_agent` for why it stays despite rustls
+    // deprecating it.
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls = ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(Arc::new(provider))
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .timeout_connect(Some(connect_timeout))
+        .build()
+        .new_agent()
+}
 
 /// The env var that permits pushing over plaintext `http://` (dev only).
 pub const ALLOW_INSECURE_ENV: &str = "CAVS_LFS_ALLOW_INSECURE_HTTP";
@@ -71,18 +89,16 @@ pub fn download_auth(base: &str) -> Option<String> {
 /// user already completed successfully.
 pub fn report_transfer(base: &str, token: &str, report: &serde_json::Value) {
     let url = format!("{}/transfers", base.trim_end_matches('/'));
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(15))
-        .build();
+    let agent = agent(Duration::from_secs(15));
     let body = match serde_json::to_vec(report) {
         Ok(b) => b,
         Err(_) => return,
     };
     let _ = agent
         .post(&url)
-        .set("Authorization", &format!("Bearer {token}"))
-        .set("Content-Type", "application/json")
-        .send_bytes(&body);
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .send(&body[..]);
 }
 
 impl HttpTarget {
@@ -106,9 +122,7 @@ impl HttpTarget {
         Ok(Self {
             base: base.trim_end_matches('/').to_string(),
             token,
-            agent: ureq::AgentBuilder::new()
-                .timeout_connect(std::time::Duration::from_secs(30))
-                .build(),
+            agent: agent(Duration::from_secs(30)),
         })
     }
 
@@ -121,12 +135,12 @@ impl HttpTarget {
         let url = self.url(rel);
         match self
             .agent
-            .request("HEAD", &url)
-            .set("Authorization", &format!("Bearer {}", self.token))
+            .head(&url)
+            .header("Authorization", format!("Bearer {}", self.token))
             .call()
         {
             Ok(_) => Ok(true),
-            Err(ureq::Error::Status(404 | 410, _)) => Ok(false),
+            Err(ureq::Error::StatusCode(404 | 410)) => Ok(false),
             Err(e) => Err(anyhow::anyhow!("HEAD {url}: {e}")),
         }
     }
@@ -136,9 +150,9 @@ impl HttpTarget {
         let url = self.url(rel);
         self.agent
             .put(&url)
-            .set("Authorization", &format!("Bearer {}", self.token))
-            .set("Content-Type", "application/octet-stream")
-            .send_bytes(bytes)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Content-Type", "application/octet-stream")
+            .send(bytes)
             .map_err(|e| anyhow::anyhow!("PUT {url}: {e}"))?;
         Ok(())
     }
@@ -168,15 +182,16 @@ impl HttpTarget {
             payload["stats"] = s.clone();
         }
         let bytes = serde_json::to_vec(&payload).context("encoding finalize payload")?;
-        let resp = self
+        let mut resp = self
             .agent
             .post(&url)
-            .set("Authorization", &format!("Bearer {}", self.token))
-            .set("Content-Type", "application/json")
-            .send_bytes(&bytes)
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Content-Type", "application/json")
+            .send(&bytes[..])
             .map_err(|e| anyhow::anyhow!("POST {url}: {e}"))?;
         let body: serde_json::Value = resp
-            .into_string()
+            .body_mut()
+            .read_to_string()
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();

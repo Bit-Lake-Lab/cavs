@@ -89,7 +89,8 @@ impl StaticSource {
                 let url = format!("{base}/{rel}");
                 let resp = retry::with_retry(&format!("GET {url}"), || agent.get(&url).call())?;
                 let mut out = Vec::new();
-                resp.into_reader()
+                resp.into_body()
+                    .into_reader()
                     .read_to_end(&mut out)
                     .with_context(|| format!("reading {url}"))?;
                 Ok(out)
@@ -109,10 +110,11 @@ impl StaticSource {
                 let end = offset + len - 1;
                 let range = format!("bytes={offset}-{end}");
                 let resp = retry::with_retry(&format!("GET {url} [{range}]"), || {
-                    agent.get(&url).set("range", &range).call()
+                    agent.get(&url).header("range", &range).call()
                 })?;
                 let mut out = Vec::with_capacity(len as usize);
-                resp.into_reader()
+                resp.into_body()
+                    .into_reader()
                     .read_to_end(&mut out)
                     .with_context(|| format!("reading range of {url}"))?;
                 // A static host that ignores Range returns the whole object

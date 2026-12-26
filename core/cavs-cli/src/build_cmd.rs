@@ -127,9 +127,8 @@ pub fn verify(artifact: &Path, pubkey: &Path, sig: Option<&Path>) -> Result<()> 
 
 /// Generate a random 32-byte content key (for encrypt/decrypt).
 pub fn generate_content_key(out: &Path) -> Result<()> {
-    use rand_core::{OsRng, RngCore};
     let mut key = [0u8; 32];
-    OsRng.fill_bytes(&mut key);
+    getrandom::fill(&mut key).map_err(|e| anyhow::anyhow!("reading the system RNG: {e}"))?;
     let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
     std::fs::write(out, format!("{hex}\n"))?;
     println!(
@@ -141,14 +140,14 @@ pub fn generate_content_key(out: &Path) -> Result<()> {
 
 /// Encrypt an artifact for local storage/transport. Optional and not DRM.
 pub fn encrypt(artifact: &Path, key: &Path, out: &Path) -> Result<()> {
-    use rand_core::{OsRng, RngCore};
     let secret = read_hex_key(key, 32)?;
-    let cipher = XChaCha20Poly1305::new(secret.as_slice().into());
+    let cipher = XChaCha20Poly1305::new_from_slice(&secret)
+        .map_err(|_| anyhow::anyhow!("content key must be 32 bytes"))?;
     let mut nonce = [0u8; 24];
-    OsRng.fill_bytes(&mut nonce);
+    getrandom::fill(&mut nonce).map_err(|e| anyhow::anyhow!("reading the system RNG: {e}"))?;
     let plaintext = std::fs::read(artifact)?;
     let ciphertext = cipher
-        .encrypt(XNonce::from_slice(&nonce), plaintext.as_slice())
+        .encrypt(&XNonce::from(nonce), plaintext.as_slice())
         .map_err(|_| anyhow::anyhow!("encryption failed"))?;
     let mut body = Vec::with_capacity(8 + 24 + ciphertext.len());
     body.extend_from_slice(ENC_MAGIC);
@@ -165,14 +164,15 @@ pub fn encrypt(artifact: &Path, key: &Path, out: &Path) -> Result<()> {
 
 pub fn decrypt(artifact: &Path, key: &Path, out: &Path) -> Result<()> {
     let secret = read_hex_key(key, 32)?;
-    let cipher = XChaCha20Poly1305::new(secret.as_slice().into());
+    let cipher = XChaCha20Poly1305::new_from_slice(&secret)
+        .map_err(|_| anyhow::anyhow!("content key must be 32 bytes"))?;
     let body = std::fs::read(artifact)?;
     if body.len() < 8 + 24 || &body[..8] != ENC_MAGIC {
         bail!("{} is not a CAVS-encrypted artifact", artifact.display());
     }
-    let nonce = XNonce::from_slice(&body[8..32]);
+    let nonce: [u8; 24] = body[8..32].try_into().expect("length checked above");
     let plaintext = cipher
-        .decrypt(nonce, &body[32..])
+        .decrypt(&XNonce::from(nonce), &body[32..])
         .map_err(|_| anyhow::anyhow!("decryption failed: wrong key or tampered data"))?;
     std::fs::write(out, plaintext)?;
     println!("decrypt : {} → {}", artifact.display(), out.display());
@@ -184,8 +184,9 @@ mod tests {
     use super::*;
 
     fn keypair(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
-        use rand_core::OsRng;
-        let key = SigningKey::generate(&mut OsRng);
+        let mut seed = [0u8; 32];
+        getrandom::fill(&mut seed).unwrap();
+        let key = SigningKey::from_bytes(&seed);
         let secret: String = key.to_bytes().iter().map(|b| format!("{b:02x}")).collect();
         let public: String = key
             .verifying_key()

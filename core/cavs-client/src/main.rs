@@ -201,7 +201,7 @@ enum CacheAction {
 
 fn main() -> Result<()> {
     // Pick a rustls crypto provider explicitly (see cavs-server note).
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = ring_provider().install_default();
     let cli = Cli::parse();
     match cli.command {
         Command::List { server, ca } => {
@@ -597,28 +597,39 @@ impl FetchStats {
     }
 }
 
+/// The rustls crypto provider every TLS connection here uses.
+///
+/// rustls 0.23.48 deprecated ring for lacking post-quantum key exchange; it
+/// stays the provider until CAVS moves its clients and servers together.
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    #[allow(deprecated)]
+    rustls::crypto::ring::default_provider()
+}
+
 /// HTTP agent; with `--ca`, trusts exactly that PEM certificate (dev TLS).
 fn build_agent(ca: Option<&Path>) -> Result<ureq::Agent> {
-    let Some(ca_path) = ca else {
-        return Ok(ureq::AgentBuilder::new().build());
-    };
-    let pem = std::fs::File::open(ca_path)
-        .with_context(|| format!("cannot open CA file {}", ca_path.display()))?;
-    let mut roots = rustls::RootCertStore::empty();
-    for cert in rustls_pemfile::certs(&mut std::io::BufReader::new(pem)) {
-        roots
-            .add(cert.context("reading certificate")?)
-            .context("adding certificate to trust store")?;
+    let mut tls = ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(std::sync::Arc::new(ring_provider()));
+    if let Some(ca_path) = ca {
+        let pem = std::fs::read(ca_path)
+            .with_context(|| format!("cannot open CA file {}", ca_path.display()))?;
+        let mut certs = Vec::new();
+        for item in ureq::tls::parse_pem(&pem) {
+            if let ureq::tls::PemItem::Certificate(cert) = item.context("reading certificate")? {
+                certs.push(cert);
+            }
+        }
+        if certs.is_empty() {
+            anyhow::bail!("{} contains no certificates", ca_path.display());
+        }
+        tls = tls.root_certs(ureq::tls::RootCerts::new_with_certs(&certs));
     }
-    if roots.is_empty() {
-        anyhow::bail!("{} contains no certificates", ca_path.display());
-    }
-    let config = rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Ok(ureq::AgentBuilder::new()
-        .tls_config(std::sync::Arc::new(config))
-        .build())
+    Ok(ureq::Agent::config_builder()
+        .tls_config(tls.build())
+        // What ureq 2 bounded a connect to by default; ureq 3 has no bound.
+        .timeout_connect(Some(std::time::Duration::from_secs(30)))
+        .build()
+        .new_agent())
 }
 
 /// Verify the manifest's Ed25519 content signature against a trusted key.
@@ -1391,7 +1402,7 @@ fn fetch_bootstrap(
         let resp = retry::with_retry(&format!("GET {url}"), || {
             agent
                 .get(&url)
-                .set("range", &format!("bytes={resume_from}-"))
+                .header("range", &format!("bytes={resume_from}-"))
                 .call()
         })?;
         if resp.status() == 206 {
@@ -1409,7 +1420,7 @@ fn fetch_bootstrap(
         retry::with_retry(&format!("GET {url}"), || agent.get(&url).call())?
     };
 
-    let mut reader = resp.into_reader();
+    let mut reader = resp.into_body().into_reader();
     let file = if resume_from > 0 {
         std::fs::File::options().append(true).open(&zst_path)?
     } else {
@@ -1996,7 +2007,8 @@ fn human_bytes(n: u64) -> String {
 
 fn http_get_string(agent: &ureq::Agent, url: &str) -> Result<String> {
     retry::with_retry(&format!("GET {url}"), || agent.get(url).call())?
-        .into_string()
+        .into_body()
+        .read_to_string()
         .context("reading response body")
 }
 
@@ -2008,7 +2020,7 @@ fn http_get_manifest(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>> {
     let resp = retry::with_retry(&format!("GET {url}"), || {
         agent
             .get(url)
-            .set(
+            .header(
                 "accept",
                 &format!(
                     "{}, application/json;q=0.5",
@@ -2018,7 +2030,8 @@ fn http_get_manifest(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>> {
             .call()
     })?;
     let mut out = Vec::new();
-    resp.into_reader()
+    resp.into_body()
+        .into_reader()
         .read_to_end(&mut out)
         .context("reading manifest body")?;
     Ok(out)
@@ -2028,7 +2041,8 @@ fn http_get_bytes(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>> {
     use std::io::Read as _;
     let resp = retry::with_retry(&format!("GET {url}"), || agent.get(url).call())?;
     let mut out = Vec::new();
-    resp.into_reader()
+    resp.into_body()
+        .into_reader()
         .read_to_end(&mut out)
         .context("reading chunk body")?;
     Ok(out)
@@ -2038,10 +2052,11 @@ fn http_post_json(agent: &ureq::Agent, url: &str, body: &str) -> Result<String> 
     retry::with_retry(&format!("POST {url}"), || {
         agent
             .post(url)
-            .set("content-type", "application/json")
-            .send_string(body)
+            .header("content-type", "application/json")
+            .send(body)
     })?
-    .into_string()
+    .into_body()
+    .read_to_string()
     .context("reading response body")
 }
 
@@ -2057,8 +2072,8 @@ fn http_post_reader(
     let resp = retry::with_retry(&format!("POST {url}"), || {
         agent
             .post(url)
-            .set("content-type", "application/json")
-            .send_string(body)
+            .header("content-type", "application/json")
+            .send(body)
     })?;
-    Ok(resp.into_reader())
+    Ok(Box::new(resp.into_body().into_reader()))
 }

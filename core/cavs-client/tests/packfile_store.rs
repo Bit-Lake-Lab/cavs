@@ -149,11 +149,12 @@ fn fetch(url: &str, asset: &str, out: &Path, cache: &Path, stats: &Path) -> Stri
 fn http_get(url: &str, accept: Option<&str>) -> Vec<u8> {
     let mut req = ureq::get(url);
     if let Some(a) = accept {
-        req = req.set("accept", a);
+        req = req.header("accept", a);
     }
     let mut out = Vec::new();
     req.call()
         .expect("request failed")
+        .into_body()
         .into_reader()
         .read_to_end(&mut out)
         .unwrap();
@@ -244,7 +245,7 @@ fn packfile_store_serves_cold_update_warm_with_coalescing() {
         .call()
         .unwrap();
     assert_eq!(
-        resp.header("etag"),
+        resp.headers().get("etag").and_then(|v| v.to_str().ok()),
         Some(format!("\"blake3-{some_chunk}\"").as_str())
     );
 }

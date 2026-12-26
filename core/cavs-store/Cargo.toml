@@ -14,7 +14,7 @@ cavs-hash = { workspace = true, features = ["parallel"] }
 cavs-proto = { workspace = true }
 libc = "0.2"
 rayon = { workspace = true }
-memmap2 = "0.9"
+memmap2 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
