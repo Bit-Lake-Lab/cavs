@@ -27,7 +27,7 @@ mod source;
 
 pub use cache::ChunkCache;
 pub use meta::{MetaStats, MetadataResolver};
-pub use source::{http_agent, StaticSource};
+pub use source::{http_agent, tls_provider, StaticSource};
 /// The HTTP client [`StaticSource::with_agent`] takes an agent of, so callers
 /// build one against the same major version.
 pub use ureq;

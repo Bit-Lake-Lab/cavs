@@ -18,6 +18,7 @@ cavs-hash = { workspace = true }
 cavs-chunker = { workspace = true }
 cavs-manifest = { workspace = true }
 cavs-proto = { workspace = true }
+cavs-fetch = { workspace = true }
 cavs-rebuild-plan = { workspace = true }
 memmap2 = { workspace = true }
 anyhow = { workspace = true }
@@ -29,7 +30,8 @@ tempfile = { workspace = true }
 zstd = { workspace = true }
 sha2 = { workspace = true }
 ed25519-dalek = { workspace = true }
-rustls = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+rustls = { workspace = true }
+rcgen = { workspace = true }

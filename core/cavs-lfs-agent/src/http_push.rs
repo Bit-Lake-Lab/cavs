@@ -19,17 +19,13 @@
 
 use anyhow::{bail, Context, Result};
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
-/// An HTTP agent on rustls/ring with a bounded connect time.
+/// An HTTP agent with CAVS's TLS setup (`cavs_fetch::tls_provider`) and a
+/// bounded connect time.
 fn agent(connect_timeout: Duration) -> ureq::Agent {
-    // ring: see `cavs_fetch::http_agent` for why it stays despite rustls
-    // deprecating it.
-    #[allow(deprecated)]
-    let provider = rustls::crypto::ring::default_provider();
     let tls = ureq::tls::TlsConfig::builder()
-        .unversioned_rustls_crypto_provider(Arc::new(provider))
+        .unversioned_rustls_crypto_provider(cavs_fetch::tls_provider())
         .build();
     ureq::Agent::config_builder()
         .tls_config(tls)

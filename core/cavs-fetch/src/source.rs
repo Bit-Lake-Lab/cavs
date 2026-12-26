@@ -7,20 +7,26 @@ use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// An HTTP agent with CAVS's TLS setup: rustls on ring, Mozilla's roots.
+/// The rustls crypto provider behind every TLS connection CAVS makes:
+/// aws-lc-rs with its default key exchange groups.
 ///
-/// The crypto provider is handed to the agent rather than looked up as a
-/// process-wide default, so the engine works the same inside a host
-/// application (the SDKs load it through the C ABI) that never installs one.
+/// Those put the hybrid post-quantum group X25519MLKEM768 first, so a
+/// connection to a server that supports it is protected against a recording
+/// decrypted later by a quantum computer; X25519 and the NIST curves are
+/// still offered, so a server without post-quantum support keeps working.
+///
+/// Every agent is handed this provider rather than looking up a process-wide
+/// default, so the engine works the same inside a host application (the SDKs
+/// load it through the C ABI) that never installs one.
+pub fn tls_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
+}
+
+/// An HTTP agent with CAVS's TLS setup: rustls on [`tls_provider`], Mozilla's
+/// roots.
 pub fn http_agent() -> ureq::Agent {
-    // rustls 0.23.48 deprecated its ring provider because ring has no
-    // post-quantum key exchange. ring is still what every CAVS client and
-    // server negotiates with; moving to aws-lc-rs is a separate decision
-    // (it adds a C build to the SDK native libraries).
-    #[allow(deprecated)]
-    let provider = rustls::crypto::ring::default_provider();
     let tls = ureq::tls::TlsConfig::builder()
-        .unversioned_rustls_crypto_provider(Arc::new(provider))
+        .unversioned_rustls_crypto_provider(tls_provider())
         .build();
     ureq::Agent::config_builder()
         .tls_config(tls)

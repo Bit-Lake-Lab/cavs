@@ -200,8 +200,6 @@ enum CacheAction {
 }
 
 fn main() -> Result<()> {
-    // Pick a rustls crypto provider explicitly (see cavs-server note).
-    let _ = ring_provider().install_default();
     let cli = Cli::parse();
     match cli.command {
         Command::List { server, ca } => {
@@ -597,19 +595,12 @@ impl FetchStats {
     }
 }
 
-/// The rustls crypto provider every TLS connection here uses.
-///
-/// rustls 0.23.48 deprecated ring for lacking post-quantum key exchange; it
-/// stays the provider until CAVS moves its clients and servers together.
-fn ring_provider() -> rustls::crypto::CryptoProvider {
-    #[allow(deprecated)]
-    rustls::crypto::ring::default_provider()
-}
-
-/// HTTP agent; with `--ca`, trusts exactly that PEM certificate (dev TLS).
+/// HTTP agent on CAVS's TLS setup (`cavs_fetch::tls_provider`: post-quantum
+/// key exchange first); with `--ca`, trusts exactly that PEM certificate (dev
+/// TLS).
 fn build_agent(ca: Option<&Path>) -> Result<ureq::Agent> {
     let mut tls = ureq::tls::TlsConfig::builder()
-        .unversioned_rustls_crypto_provider(std::sync::Arc::new(ring_provider()));
+        .unversioned_rustls_crypto_provider(cavs_fetch::tls_provider());
     if let Some(ca_path) = ca {
         let pem = std::fs::read(ca_path)
             .with_context(|| format!("cannot open CA file {}", ca_path.display()))?;
