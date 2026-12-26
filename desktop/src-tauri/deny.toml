@@ -1,0 +1,26 @@
+# cargo-deny advisories policy for CAVS Desktop, which has its own lockfile.
+# Only the advisories check runs for this crate (licenses, bans and sources
+# are enforced for the published workspace, see the root deny.toml). CI runs
+# it in .github/workflows/supply-chain.yml; locally, from the repository root:
+#
+#   cargo deny --manifest-path desktop/src-tauri/Cargo.toml \
+#     --config desktop/src-tauri/deny.toml --locked check advisories
+
+[graph]
+all-features = true
+
+[advisories]
+# Same policy as the workspace: vulnerable, unsound, unmaintained (direct or
+# transitive) and yanked crates fail the check unless listed below.
+unsound = "all"
+unmaintained = "all"
+yanked = "deny"
+ignore = [
+    # zbus 5 still depends on these three crates, which upstream folded into
+    # zbus 6. They only build on Linux and the BSDs, where
+    # tauri-plugin-opener reaches zbus 5 for its D-Bus calls; nothing to do
+    # here until the plugin moves to zbus 6.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: merged into zbus 6; reached only through tauri-plugin-opener -> zbus 5 (Linux/BSD)" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names: merged into zbus 6; reached only through tauri-plugin-opener -> zbus 5 (Linux/BSD)" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: merged into zbus 6; reached only through tauri-plugin-opener -> zbus 5 (Linux/BSD)" },
+]

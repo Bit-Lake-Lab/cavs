@@ -1,0 +1,53 @@
+# cargo-deny policy for the Rust workspace (and the advisories check of the
+# fuzz harness, which has its own lockfile). CI runs it in
+# .github/workflows/supply-chain.yml; locally:
+#
+#   cargo deny --locked check
+#   cargo deny --manifest-path fuzz/Cargo.toml --locked check advisories
+#
+# The desktop crate has its own lockfile and its own config:
+# desktop/src-tauri/deny.toml.
+
+[graph]
+# Check the graph with every feature on, so an optional dependency cannot
+# slip past the policy.
+all-features = true
+
+[advisories]
+# Vulnerability advisories always fail the check. Unsound (memory safety)
+# and unmaintained advisories fail too, for direct and transitive crates
+# alike: an unmaintained crate deep in the graph is listed here with a reason
+# rather than dropped silently.
+unsound = "all"
+unmaintained = "all"
+# A yanked version was withdrawn by its author, usually for a reason.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Every license a crate in the graph needs, and nothing else. A crate under
+# "A OR B" passes when either is allowed; "A AND B" needs both.
+allow = [
+    "Apache-2.0",          # this workspace; most of the ecosystem
+    "MIT",                 # most of the ecosystem
+    "BSD-2-Clause",        # zstd-sys (bundled zstd, with BSD-3-Clause)
+    "BSD-3-Clause",        # zstd, zstd-safe, curve25519-dalek, ed25519-dalek, subtle, brotli, matchit
+    "ISC",                 # ring / aws-lc-rs + aws-lc-sys (TLS backends), rustls-webpki, untrusted
+    "Unicode-3.0",         # unicode-ident (Unicode data tables)
+    "CDLA-Permissive-2.0", # webpki-roots (Mozilla's CA list as data)
+]
+# aws-lc-sys needs nothing beyond this list; its FIPS build (aws-lc-fips-sys)
+# would add the OpenSSL license.
+
+[bans]
+# Two versions of a crate cost build time and binary size but are often
+# unavoidable (windows-sys, syn); list them instead of failing.
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+# Crates come from crates.io only: no other registry, no git dependencies.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
