@@ -46,7 +46,16 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - name: Build native library
-        run: cargo build --release --target ${{ matrix.target }} -p cavs-ffi
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Linux builds run in a manylinux_2_28 container, so they need only glibc 2.28
+          # (see .github/scripts/manylinux-build.sh).
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            .github/scripts/manylinux-build.sh ${{ matrix.target }} --release -p cavs-ffi
+          else
+            cargo build --release --target ${{ matrix.target }} -p cavs-ffi
+          fi
       - name: Package native library + header
         shell: bash
         run: |
@@ -130,6 +139,8 @@ jobs:
           for a in native-artifacts/*.tar.gz; do [ -f "$a" ] && tar xzf "$a" -C native-extracted; done
           for a in native-artifacts/*.zip; do [ -f "$a" ] && unzip -o "$a" -d native-extracted >/dev/null; done
           ls native-extracted
+      - name: Install llvm-lipo (merges the two macOS libraries into a universal one)
+        run: command -v llvm-lipo || ls /usr/bin/llvm-lipo-* 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq llvm)
       - name: Package Unity plugin
         run: |
           sh game-engine-plugins/unity-plugin/package.sh \
@@ -168,6 +179,8 @@ jobs:
           mkdir -p native-extracted
           for a in native-artifacts/*.tar.gz; do [ -f "$a" ] && tar xzf "$a" -C native-extracted; done
           for a in native-artifacts/*.zip; do [ -f "$a" ] && unzip -o "$a" -d native-extracted >/dev/null; done
+      - name: Install llvm-lipo (merges the two macOS libraries into a universal one)
+        run: command -v llvm-lipo || ls /usr/bin/llvm-lipo-* 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq llvm)
       - name: Package Unreal plugin
         run: |
           sh game-engine-plugins/unreal-plugin/package.sh \

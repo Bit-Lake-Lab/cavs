@@ -49,9 +49,17 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Build binaries
-        run: >
-          cargo build --release --target ${{ matrix.target }}
-          --bin cavs --bin cavs-server --bin cavs-client --bin cavs-lfs-agent
+        shell: bash
+        run: |
+          set -euo pipefail
+          BINS=(--bin cavs --bin cavs-server --bin cavs-client --bin cavs-lfs-agent)
+          # Linux builds run in a manylinux_2_28 container, so they need only glibc 2.28
+          # (see .github/scripts/manylinux-build.sh).
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            .github/scripts/manylinux-build.sh ${{ matrix.target }} --release "${BINS[@]}"
+          else
+            cargo build --release --target ${{ matrix.target }} "${BINS[@]}"
+          fi
 
       - name: Package
         shell: bash
@@ -110,7 +118,16 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Build native library
-        run: cargo build --release --target ${{ matrix.target }} -p cavs-ffi
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Linux builds run in a manylinux_2_28 container, so they need only glibc 2.28
+          # (see .github/scripts/manylinux-build.sh).
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            .github/scripts/manylinux-build.sh ${{ matrix.target }} --release -p cavs-ffi
+          else
+            cargo build --release --target ${{ matrix.target }} -p cavs-ffi
+          fi
 
       - name: Package native library + header + checksum
         shell: bash

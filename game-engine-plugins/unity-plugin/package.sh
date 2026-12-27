@@ -49,9 +49,27 @@ if [ -n "$NATIVE_DIR" ] && [ -d "$NATIVE_DIR" ]; then
     # shellcheck disable=SC2231
     for f in "$src"/$3; do [ -e "$f" ] && cp "$f" "$PKG/Plugins/$2/"; done
   }
+  # macOS gets one universal (arm64 + x86_64) dylib: staging the two builds into one folder
+  # would let the second overwrite the first.
+  stage_macos_universal() { # <dest-dir>
+    x86=$(find "$NATIVE_DIR" -type d -name "cavs-sdk-native-*-x86_64-apple-darwin" | head -1)
+    arm=$(find "$NATIVE_DIR" -type d -name "cavs-sdk-native-*-aarch64-apple-darwin" | head -1)
+    [ -n "$x86$arm" ] || return 0
+    mkdir -p "$1"
+    if [ -n "$x86" ] && [ -n "$arm" ]; then
+      lipo_bin=$(command -v lipo || command -v llvm-lipo || ls /usr/bin/llvm-lipo-* 2>/dev/null | tail -1 || true)
+      if [ -z "$lipo_bin" ]; then
+        echo "error: lipo or llvm-lipo is needed to merge the macOS libraries" >&2
+        exit 1
+      fi
+      "$lipo_bin" -create "$x86/libcavs_sdk.dylib" "$arm/libcavs_sdk.dylib" -output "$1/libcavs_sdk.dylib" || exit 1
+      "$lipo_bin" -info "$1/libcavs_sdk.dylib"
+    else
+      cp "$x86$arm/libcavs_sdk.dylib" "$1/"
+    fi
+  }
   stage x86_64-pc-windows-msvc   "x86_64/Windows"      "cavs_sdk.dll"
-  stage x86_64-apple-darwin      "macOS"               "libcavs_sdk.dylib"
-  stage aarch64-apple-darwin     "macOS"               "libcavs_sdk.dylib"
+  stage_macos_universal          "$PKG/Plugins/macOS"
   stage x86_64-unknown-linux-gnu "x86_64/Linux"        "libcavs_sdk.so"
   stage aarch64-unknown-linux-gnu "aarch64/Linux"      "libcavs_sdk.so"
   echo "staged native libraries from $NATIVE_DIR"
