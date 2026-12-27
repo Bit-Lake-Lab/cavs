@@ -405,9 +405,10 @@ jobs:
           # v1.5.0: cavs-store now depends on cavs-proto (static manifest
           # export), so cavs-proto moved ahead of cavs-store; cavs-lfs-agent
           # (the Git LFS transfer agent) is a leaf binary published last.
-          for crate in cavs-hash cavs-object cavs-chunker cavs-proto cavs-store cavs-format \
+          for crate in cavs-hash cavs-chunker cavs-proto cavs-store cavs-format \
                        cavs-manifest cavs-signature cavs-rebuild-plan cavs-plan \
                        cavs-analyzer cavs-workspace cavs-fetch cavs-sdk-core cavs-ffi \
-                       cavs-cli cavs-server cavs-client cavs-lfs-agent; do
+                       cavs-cli cavs-server cavs-client cavs-lfs-agent \
+                       cavs-object; do
             publish "$crate"
           done
