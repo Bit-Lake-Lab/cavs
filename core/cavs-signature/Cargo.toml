@@ -3,6 +3,7 @@ name = "cavs-signature"
 description = "CAVS signature format (.cavssig): compact old-version block hashes for hybrid reconstruction"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true

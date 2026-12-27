@@ -3,6 +3,7 @@ name = "cavs-manifest"
 description = "CAVS manifest formats: compact binary v2 codec and JSON v1 compatibility reader"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true

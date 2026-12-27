@@ -2,6 +2,7 @@
 name = "cavs-proto"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "CVSP wire protocol types for CAVS content delivery (manifests, sessions, binary batches)."
 repository.workspace = true

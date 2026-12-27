@@ -3,6 +3,7 @@ name = "cavs-sdk-core"
 description = "High-level JSON operation engine shared by the CAVS FFI layer and the language SDKs"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true

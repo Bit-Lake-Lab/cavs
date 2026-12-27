@@ -2,6 +2,7 @@
 name = "cavs-fetch"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Embeddable serverless/CDN fetch engine for CAVS: plan, download by hash and reconstruct large builds from a static export, with progress and cancellation."
 repository.workspace = true

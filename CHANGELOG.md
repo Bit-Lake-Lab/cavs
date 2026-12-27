@@ -6,8 +6,21 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] — Post-quantum TLS, packing without loading whole files, every dependency current
+
 ### Upgrade notes
 
+- **Rust: `cavs-fetch` speaks ureq 3.** `StaticSource::with_agent` takes a
+  `ureq::Agent` from ureq 3, and `cavs_fetch::ureq` re-exports ureq 3 (it was
+  ureq 2). Build agents with `cavs_fetch::http_agent()` — or start from
+  `cavs_fetch::tls_provider()` for a custom one — so they keep the
+  post-quantum TLS provider and the 30-second connect timeout. ureq 3 also
+  honours the `ALL_PROXY`/`HTTPS_PROXY`/`HTTP_PROXY` and `NO_PROXY` environment
+  variables, so `cavs-client`, `cavs-lfs-agent` and the SDKs now go through a
+  proxy set there.
+- **Rust 1.89 or later.** The crates now declare `rust-version = "1.89"`, the
+  oldest compiler the updated dependency tree builds with (checked: 1.88 is
+  refused by `uuid`).
 - **`cavs-object`: once a store has been repacked, no version of the crate
   from before this one may open it.** Earlier versions read only loose
   objects and never look at `info`, so they cannot refuse: they report every
@@ -30,6 +43,24 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Every dependency is current.** Rust majors: ureq 3, ed25519-dalek 3,
+  sha2 0.11, chacha20poly1305 0.11, axum-server 0.9, rcgen 0.14, toml 1,
+  fastcdc 5 and brotli 9; `rand_core` and `rustls-pemfile` are no longer
+  needed. FastCDC 5 cuts at exactly the same places as 3.2 — checked on 400
+  inputs and 456,936 chunks, and pinned from now on by a golden test of every
+  published profile's boundaries — so stores and caches keep deduplicating
+  against content packed by 1.x. Desktop app: React 19, Vite 8, TypeScript 7,
+  Tauri 2.13, rusqlite 0.44. Node SDK: koffi 3. Kotlin SDK: Kotlin 2.5,
+  kotlinx.serialization 1.13, JUnit 6. GitHub Actions on their current
+  majors (Node 24 runtime), macOS jobs on `macos-15` (GitHub retired the
+  `macos-14` image the release workflows used).
+- **CI watches the supply chain.** Dependabot covers every manifest
+  (grouped minor/patch updates, majors one by one); `cargo-deny` checks
+  advisories, licenses (explicit allow-list) and sources on every pull
+  request and weekly; the fuzz targets are built and smoke-run with debug
+  assertions; and every release target (Linux x86_64/aarch64, macOS
+  arm64/x86_64, Windows x86_64) is built on each pull request instead of
+  first at tag time.
 - **Packing no longer holds whole input files in memory.** `cavs pack --raw`,
   `cavs pack-dir`, the SDKs' `packDirectory` and the raw `--prev` build of
   `--profile auto` read each input file whole, so packing a 20 GB build needed
@@ -98,6 +129,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`cavs-object` is published on crates.io** with the other crates, so CAVS
+  DB and other consumers can depend on a version instead of a git revision.
 - **`cavs-hash`: `Hasher` is `Clone`, and `Hasher::update_parallel`** hashes a
   large input across cores under the new `parallel` feature (`blake3/rayon`);
   the digest is the same as `update`'s. `PARALLEL_UPDATE_MIN` (128 KiB) is
@@ -169,6 +202,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- **12 RustSec advisories closed.** `cargo audit` on 1.8.0's lockfile reports
+  vulnerabilities in rustls (RUSTSEC-2026-0285, -0346, -0348, -0349),
+  rustls-webpki (-0382), webpki-roots (-0381), serde_json (-0649, -0650,
+  -0659), url (-0592), h2 (-0258) and curve25519-dalek (-0620), plus the
+  unmaintained rustls-pemfile and unsound rustix/tokio releases. All are
+  gone: the lockfile now audits clean, and CI checks it on every pull
+  request and weekly (see Changed).
 - **Post-quantum key exchange on every TLS connection.** The HTTP clients
   (`cavs_fetch::http_agent`, so the SDKs through the C ABI, `cavs-client` and
   `cavs-lfs-agent`) and the HTTPS listener of `cavs-server` move from rustls'
