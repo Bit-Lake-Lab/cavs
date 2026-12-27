@@ -6,6 +6,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The website moved to [bitlakelab.com/cavs](https://bitlakelab.com/cavs), as a
+  Bit Lake Lab product. The repository no longer carries it: `landing/` and its
+  GitHub Pages workflow are gone, and `bit-lake-lab.github.io/cavs` is no longer
+  served.
+
 ## [2.2.0] — The SDKs are CAV Core
 
 The SDK packages take the name CAV Core, next to the CAV Runtime SDKs. The code

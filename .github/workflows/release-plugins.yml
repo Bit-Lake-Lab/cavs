@@ -206,6 +206,6 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           # Don't steal the repo-wide "latest release" pointer from the
-          # core+SDK train; the landing/README resolve this train by its
+          # core+SDK train; the website and the README resolve this train by its
           # `plugins-v*` tag prefix instead.
           make_latest: false

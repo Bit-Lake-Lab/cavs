@@ -37,10 +37,12 @@ recorded inline; future releases copy this list into the release issue.
 ## Public docs
 
 - [x] README quick start current.
-- [x] Try CAVS guide published (docs/TRY_CAVS.md + landing `/try`).
+- [x] Try CAVS guide published (docs/TRY_CAVS.md + the website's
+      [Try CAVS](https://bitlakelab.com/cavs/try) page).
 - [x] Certification guide published.
 - [x] Godot plugin guide published ([GODOT_PLUGIN.md](GODOT_PLUGIN.md)).
-- [x] Landing page updated (version tag, Try CAVS page linked).
+- [x] Website ([bitlakelab.com/cavs](https://bitlakelab.com/cavs)) updated
+      (version tag, Try CAVS page linked).
 - [x] CHANGELOG updated.
 
 ## Positioning guardrails

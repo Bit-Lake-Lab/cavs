@@ -35,7 +35,8 @@ jobs:
           - { platform: macos-15-intel, label: macos-arm64, args: '--target aarch64-apple-darwin',  rust-targets: 'aarch64-apple-darwin' }
           - { platform: macos-15-intel, label: macos-x64,   args: '--target x86_64-apple-darwin',   rust-targets: 'x86_64-apple-darwin' }
           # rpm bundling needs rpmbuild (absent on the runner); ship deb +
-          # AppImage, which is what the landing's download matcher expects.
+          # AppImage, which is what the website's download matcher expects
+          # (bitlakelab.com/cavs, see docs/RELEASING.md).
           - { platform: ubuntu-22.04,   label: linux-x64,   args: '--bundles deb,appimage',         rust-targets: '' }
           - { platform: windows-latest, label: windows-x64, args: '',                               rust-targets: '' }
     runs-on: ${{ matrix.platform }}
@@ -115,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           # Undraft, and keep the repo-wide "latest release" pointer on the
-          # core+SDK train — the landing/README resolve desktop by its
+          # core+SDK train — the website and the README resolve desktop by its
           # `desktop-v*` tag prefix instead.
           gh release edit "${{ steps.ver.outputs.tag }}" \
             --repo "${{ github.repository }}" \
