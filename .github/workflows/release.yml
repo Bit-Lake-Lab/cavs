@@ -33,11 +33,12 @@ jobs:
         include:
           - { os: ubuntu-latest,    target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: macos-15,         target: aarch64-apple-darwin }
-          # GitHub's Intel macOS runners (macos-13) are deprecated and often
-          # never get picked up, so build the x86_64 binary by cross-compiling
-          # on an arm64 runner (the Apple toolchain targets both archs).
-          - { os: macos-15,         target: x86_64-apple-darwin }
+          - { os: macos-15-intel, target: aarch64-apple-darwin }
+          # Both macOS targets build on one image, one of them cross-compiled
+          # (the Apple toolchain targets both archs). The Intel pool is used
+          # because hosted arm64 macOS runners were so short of capacity that
+          # release jobs were cancelled unstarted ("not acquired by Runner").
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
           - { os: windows-latest,   target: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@v7
@@ -97,8 +98,8 @@ jobs:
         include:
           - { os: ubuntu-latest,  target: x86_64-unknown-linux-gnu,  lib: libcavs_sdk.so }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, lib: libcavs_sdk.so }
-          - { os: macos-15,       target: aarch64-apple-darwin,       lib: libcavs_sdk.dylib }
-          - { os: macos-15,       target: x86_64-apple-darwin,        lib: libcavs_sdk.dylib }
+          - { os: macos-15-intel, target: aarch64-apple-darwin,       lib: libcavs_sdk.dylib }
+          - { os: macos-15-intel, target: x86_64-apple-darwin,        lib: libcavs_sdk.dylib }
           - { os: windows-latest, target: x86_64-pc-windows-msvc,     lib: cavs_sdk.dll }
     steps:
       - uses: actions/checkout@v7
