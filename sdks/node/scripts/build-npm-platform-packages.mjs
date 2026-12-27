@@ -51,6 +51,13 @@ for (const [target, info] of Object.entries(TARGETS)) {
     version,
     description: `CAVS native library for ${info.os}-${info.cpu}`,
     license: "Apache-2.0",
+    // npm checks this against the repository that built the package when it
+    // records provenance (trusted publishing).
+    repository: {
+      type: "git",
+      url: "https://github.com/Bit-Lake-Lab/cavs.git",
+      directory: "sdks/node",
+    },
     os: [info.os],
     cpu: [info.cpu],
     files: ["native"],
