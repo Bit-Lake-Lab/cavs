@@ -135,3 +135,78 @@ jobs:
       - name: Test
         working-directory: sdks/node
         run: npm test
+
+  # The libFuzzer harness (fuzz/) needs nightly and is not a workspace
+  # member, so no other job builds it and it could stop compiling unnoticed.
+  # Build every target, then run each one briefly with debug assertions (and
+  # so overflow checks) on: a decoder that crashes, overflows or trips an
+  # assertion on easily found input fails the job, and the input that did it
+  # is uploaded. A smoke test, not a substitute for long fuzzing runs.
+  fuzz:
+    name: fuzz · build + smoke run
+    runs-on: ubuntu-latest
+    env:
+      # Overrides rust-toolchain.toml for every step, rust-cache's key included.
+      RUSTUP_TOOLCHAIN: nightly
+      CARGO_FUZZ_VERSION: 0.13.2
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+      # A no-op when rust-cache restored this version into ~/.cargo/bin.
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --version "$CARGO_FUZZ_VERSION" --locked
+      - name: Build fuzz targets
+        working-directory: fuzz
+        run: cargo fuzz build --debug-assertions
+      - name: Run each target for 20 s
+        working-directory: fuzz
+        run: |
+          set -euo pipefail
+          for target in $(cargo fuzz list); do
+            echo "::group::$target"
+            cargo fuzz run --debug-assertions "$target" -- -max_total_time=20
+            echo "::endgroup::"
+          done
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts
+          if-no-files-found: ignore
+
+  # Every target the release workflow ships, on the runner it ships from,
+  # built the way release.yml builds it (debug here, to keep it quick). The
+  # other jobs only build for Linux x86_64 (and test the storage crates on
+  # Windows), so a dependency whose C code or build script breaks on one
+  # target would otherwise surface at tag time, not on the pull request.
+  release-targets:
+    name: build · ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,    target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-15,         target: aarch64-apple-darwin }
+          - { os: macos-15,         target: x86_64-apple-darwin }
+          - { os: windows-latest,   target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      # Both macOS targets build on macos-15: keep their caches apart.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build binaries
+        run: >
+          cargo build --target ${{ matrix.target }}
+          --bin cavs --bin cavs-server --bin cavs-client --bin cavs-lfs-agent
+      - name: Build SDK native library
+        run: cargo build --target ${{ matrix.target }} -p cavs-ffi

@@ -1,0 +1,54 @@
+name: Supply chain
+
+# cargo-deny over every Cargo lockfile in the repository. The published
+# workspace gets every check (RustSec advisories, licenses, duplicate
+# versions, crate sources; policy in deny.toml); the fuzz harness and CAVS
+# Desktop, which keep their own lockfiles, get the advisories check.
+#
+# Besides pull requests and pushes to main it runs weekly, so an advisory
+# published against a crate we already ship shows up without waiting for a
+# pull request to touch the lockfile.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 5 * * 1' # Mondays, 05:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cargo-deny:
+    name: cargo-deny · ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: workspace
+            manifest: ./Cargo.toml
+            config: deny.toml
+            checks: advisories bans licenses sources
+          - name: fuzz
+            manifest: ./fuzz/Cargo.toml
+            config: deny.toml
+            checks: advisories
+          - name: desktop
+            manifest: ./desktop/src-tauri/Cargo.toml
+            config: desktop/src-tauri/deny.toml
+            checks: advisories
+    steps:
+      - uses: actions/checkout@v7
+      # --locked: check the committed lockfile, not a fresh resolution of it.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: ${{ matrix.manifest }}
+          arguments: --all-features --locked --config ${{ matrix.config }}
+          command: check
+          command-arguments: ${{ matrix.checks }}

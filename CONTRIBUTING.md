@@ -40,6 +40,12 @@ the Godot plugin. See the [README](README.md) for the full build/usage guide.
    cargo clippy --all-targets -- -D warnings   # lint (no warnings allowed)
    cargo test --all             # tests
    ```
+   If you add or update a Rust dependency, also run
+   [`cargo deny`](https://github.com/EmbarkStudios/cargo-deny)
+   (`cargo install cargo-deny --locked`): `cargo deny --locked check`. It
+   checks RustSec advisories, licenses and crate sources against
+   [`deny.toml`](deny.toml); a new license has to be added there, with the
+   crate that needs it, in the same pull request.
 4. **Add or update tests** for behavior changes. Bug fixes should come with a
    regression test; new features with coverage of the happy path and the main
    failure modes.

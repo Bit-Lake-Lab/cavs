@@ -1,0 +1,154 @@
+# Dependabot version updates for every manifest in the repository.
+#
+# Each ecosystem/directory gets one grouped pull request per week for its
+# minor and patch updates; major updates arrive one pull request per
+# dependency, since each usually needs its own changes. Security updates are
+# not affected by the schedule or the cooldown (they are enabled in the
+# repository settings and open as soon as an advisory is published).
+#
+# The cooldown holds back a version for a week after it is published, so a
+# compromised or broken release has time to be noticed and yanked before it
+# reaches a pull request here.
+#
+# Two pairs of manifests must move together, and Dependabot opens one pull
+# request for each side; merge them together or fold one into the other:
+#   - desktop: the @tauri-apps npm packages and the tauri crates stay on the
+#     same minor release (the Tauri CLI checks that they match);
+#   - sdks/kotlin: build.gradle.kts and pom.xml pin the same Kotlin,
+#     kotlinx-serialization and JUnit versions.
+#
+# Cargo note: Dependabot classifies 0.x -> 0.(x+1) as a minor update, so a
+# breaking 0.x release can land in the grouped pull request. If that group
+# fails CI, split the offending crate out instead of merging part of it.
+version: 2
+
+updates:
+  # ---- Rust ----------------------------------------------------------------
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    groups:
+      cargo-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # The libFuzzer harness: its own workspace and lockfile (nightly only).
+  - package-ecosystem: cargo
+    directory: /fuzz
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      fuzz-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # CAVS Desktop (Tauri): its own workspace and lockfile.
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      desktop-cargo-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # ---- JavaScript / TypeScript ---------------------------------------------
+
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      desktop-npm-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /sdks/node
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      node-sdk-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # The per-platform native packages are this repository's own release
+      # artifacts: the release commit bumps them with the SDK version.
+      - dependency-name: "@orelvis15/cavs-sdk-*"
+      # The type definitions follow the oldest Node release the SDK supports
+      # (engines.node); raise both together, by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # ---- Kotlin SDK (Gradle and Maven builds of the same library) ------------
+
+  - package-ecosystem: gradle
+    directory: /sdks/kotlin
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      kotlin-gradle-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: maven
+    directory: /sdks/kotlin
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      kotlin-maven-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # ---- GitHub Actions --------------------------------------------------------
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # gradle/actions v6 moves its caching into a proprietary component
+      # (gradle-actions-caching) whose terms of use a workflow accepts just
+      # by running it. setup-gradle stays on v5 until that changes.
+      - dependency-name: "gradle/actions"
+        versions: [">= 6"]
+      - dependency-name: "gradle/actions/setup-gradle"
+        versions: [">= 6"]
