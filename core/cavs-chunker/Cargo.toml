@@ -2,6 +2,7 @@
 name = "cavs-chunker"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Fixed-size and FastCDC content-defined chunking used by CAVS."
 repository.workspace = true

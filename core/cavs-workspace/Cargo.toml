@@ -2,6 +2,7 @@
 name = "cavs-workspace"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Local app/depot/branch/build workspace model for CAVS: SteamPipe-like distribution concepts without a platform."
 repository.workspace = true

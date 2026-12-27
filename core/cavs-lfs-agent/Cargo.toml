@@ -2,6 +2,7 @@
 name = "cavs-lfs-agent"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Git LFS standalone custom transfer agent backed by CAVS: content-defined chunking, zstd, and chunk-level dedup so only changed bytes travel and get stored across file versions."
 repository.workspace = true

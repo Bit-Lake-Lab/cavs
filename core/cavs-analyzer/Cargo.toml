@@ -2,6 +2,7 @@
 name = "cavs-analyzer"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "SteamPipe-style update models, pack-file diagnostics and layout recommendations for CAVS builds."
 repository.workspace = true

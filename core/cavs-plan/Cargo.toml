@@ -2,6 +2,7 @@
 name = "cavs-plan"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 description = "Offline reconstruction plans (.cavsplan): deterministic diff, portable patches and journaled applies for CAVS."
