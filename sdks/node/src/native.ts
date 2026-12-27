@@ -35,7 +35,7 @@ function resolveLibraryPath(): string {
   const name = libraryFileName();
   const candidates = [
     // Published per-platform package: @orelvis15/cavs-sdk-<os>-<arch>.
-    tryResolvePlatformPackage(name),
+    ...platformPackageCandidates(name),
     // Local dev staging (npm run native).
     path.join(__dirname, "..", "native", name),
     path.join(__dirname, "..", "..", "native", name),
@@ -50,13 +50,15 @@ function resolveLibraryPath(): string {
   );
 }
 
-function tryResolvePlatformPackage(name: string): string | undefined {
+function platformPackageCandidates(name: string): string[] {
   try {
     const pkg = `@orelvis15/cavs-sdk-${osArch()}`;
     const dir = path.dirname(require.resolve(`${pkg}/package.json`));
-    return path.join(dir, name);
+    // scripts/build-npm-platform-packages.mjs puts the library in the
+    // package's native/ directory; the package root is kept as a fallback.
+    return [path.join(dir, "native", name), path.join(dir, name)];
   } catch {
-    return undefined;
+    return [];
   }
 }
 

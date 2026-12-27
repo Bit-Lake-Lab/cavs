@@ -6,6 +6,18 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Node SDK:** the published `@orelvis15/cavs-sdk` now loads its native
+  library from the platform package (`@orelvis15/cavs-sdk-<os>-<arch>`). The
+  library is in that package's `native/` directory, but the SDK looked in the
+  package root, so from 1.6.0 to 2.0.0 it only worked with `CAVS_SDK_LIBRARY`
+  set (for example to
+  `node_modules/@orelvis15/cavs-sdk-darwin-arm64/native/libcavs_sdk.dylib`).
+- **Release:** before publishing to npm, the release installs the packages it
+  is about to publish into an empty project and loads the native library
+  through the linux-x64 package. If that fails, nothing is published.
+
 ## [2.0.0] — Post-quantum TLS, packing without loading whole files, every dependency current
 
 ### Upgrade notes
