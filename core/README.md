@@ -43,7 +43,7 @@ cargo install cavs-cli cavs-server cavs-client cavs-lfs-agent   # Rust 1.89+
 ```
 
 Or download the prebuilt binaries from the [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest): Linux x64/arm64 (glibc
-2.39+), macOS x64/arm64 and Windows x64.
+2.28+), macOS x64/arm64 and Windows x64.
 
 ## Build and test
 
