@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>CAVS — Node / TypeScript SDK</title>
 <meta name="description" content="The CAVS Node.js / TypeScript SDK: analyze, preview, pack, plan, apply, verify and benchmark large-file updates from Node, over the native Rust core — Promise-first, with AbortSignal cancellation and progress events." />
-<meta name="author" content="Orelvis" />
+<meta name="author" content="Bit Lake Lab" />
 <meta name="theme-color" content="#0A0E1A" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="CAVS Node SDK" />
@@ -60,9 +60,9 @@
   <div class="wrap">
     <span class="eyebrow"><a href="products.html#sdks" style="color:inherit;">SDKs</a> · Node / TypeScript</span>
     <h1>CAVS for <span class="accent">Node</span> tooling.</h1>
-    <p class="section-sub">A Promise-first SDK over the same Rust core the CLI uses, bound through Node-API. Fully typed, with <span class="mono">AbortSignal</span> cancellation and progress events — for release dashboards, CI tools and orchestration. Published as <span class="mono">@orelvis15/cavs-sdk</span>.</p>
+    <p class="section-sub">A Promise-first SDK over the same Rust core the CLI uses, bound through Node-API. Fully typed, with <span class="mono">AbortSignal</span> cancellation and progress events — for release dashboards, CI tools and orchestration. Published as <span class="mono">@bitlakelab/cavs-sdk</span>.</p>
     <div class="hero-cta" style="margin-top:22px;">
-      <a class="btn btn-primary" href="https://www.npmjs.com/package/@orelvis15/cavs-sdk" target="_blank" rel="noopener">On npm</a>
+      <a class="btn btn-primary" href="https://www.npmjs.com/package/@bitlakelab/cavs-sdk" target="_blank" rel="noopener">On npm</a>
       <a class="btn btn-ghost" href="https://github.com/Bit-Lake-Lab/cavs/blob/main/docs/SDK_NODE.md" target="_blank" rel="noopener">Full reference</a>
     </div>
   </div>
@@ -72,8 +72,8 @@
 <section style="padding-top:40px;">
   <div class="wrap">
     <div class="cards g3">
-      <div class="prod reveal"><div class="prod-top"><div><h3>Package</h3><div class="prod-cmd">@orelvis15/cavs-sdk</div></div></div><p>Ships TypeScript types. Requires Node 20+ and a C toolchain-free install — the native binding loads a prebuilt library.</p></div>
-      <div class="prod reveal" style="transition-delay:.05s"><div class="prod-top"><div><h3>Native core</h3><div class="prod-cmd">per-platform packages</div></div></div><p>The library resolves from <span class="mono">@orelvis15/cavs-sdk-&lt;os&gt;-&lt;arch&gt;</span> optional deps, or <span class="mono">CAVS_SDK_LIBRARY</span>.</p></div>
+      <div class="prod reveal"><div class="prod-top"><div><h3>Package</h3><div class="prod-cmd">@bitlakelab/cavs-sdk</div></div></div><p>Ships TypeScript types. Requires Node 20+ and a C toolchain-free install — the native binding loads a prebuilt library.</p></div>
+      <div class="prod reveal" style="transition-delay:.05s"><div class="prod-top"><div><h3>Native core</h3><div class="prod-cmd">per-platform packages</div></div></div><p>The library resolves from <span class="mono">@bitlakelab/cavs-sdk-&lt;os&gt;-&lt;arch&gt;</span> optional deps, or <span class="mono">CAVS_SDK_LIBRARY</span>.</p></div>
       <div class="prod reveal" style="transition-delay:.1s"><div class="prod-top"><div><h3>API shape</h3><div class="prod-cmd">Promise-first</div></div></div><p>Every operation returns a Promise. The non-progress path runs off the event loop; failures reject with <span class="mono">CavsError</span>.</p></div>
     </div>
   </div>
@@ -85,16 +85,16 @@
     <div class="section-head">
       <span class="eyebrow">Install</span>
       <h2 class="section-title">One install line.</h2>
-      <p class="section-sub">The matching <span class="mono">@orelvis15/cavs-sdk-&lt;platform&gt;</span> package is pulled automatically. For a source checkout, <span class="mono">npm run native</span> stages the library locally.</p>
+      <p class="section-sub">The matching <span class="mono">@bitlakelab/cavs-sdk-&lt;platform&gt;</span> package is pulled automatically. For a source checkout, <span class="mono">npm run native</span> stages the library locally.</p>
     </div>
     <div class="term">
       <div class="term-bar">
         <span class="dots"><i></i><i></i><i></i></span>
         <span class="title">bash — install</span>
-        <span class="term-copy" data-copy="npm install @orelvis15/cavs-sdk">copy</span>
+        <span class="term-copy" data-copy="npm install @bitlakelab/cavs-sdk">copy</span>
       </div>
       <div class="term-body">
-<div class="cmd"><span class="prompt">$</span> npm install @orelvis15/cavs-sdk@<span data-cavs-vertext="core">1.2.0</span></div>
+<div class="cmd"><span class="prompt">$</span> npm install @bitlakelab/cavs-sdk@<span data-cavs-vertext="core">2.1.0</span></div>
 <div class="cmd"> </div>
 <div class="cmd"><span class="comment"># source checkout: build &amp; stage the native library</span></div>
 <div class="cmd"><span class="prompt">$</span> npm run native</div>
@@ -110,7 +110,7 @@
       <span class="eyebrow">Quickstart</span>
       <h2 class="section-title">Preview an update.</h2>
     </div>
-    <pre class="code">import { CavsClient } from "@orelvis15/cavs-sdk";
+    <pre class="code">import { CavsClient } from "@bitlakelab/cavs-sdk";
 
 const cavs = new CavsClient();
 try {
@@ -157,7 +157,7 @@ try {
       <span class="eyebrow">Progress &amp; cancellation</span>
       <h2 class="section-title">AbortSignal and<br>progress events.</h2>
     </div>
-    <pre class="code">import { CavsClient, CavsError, ErrorCode } from "@orelvis15/cavs-sdk";
+    <pre class="code">import { CavsClient, CavsError, ErrorCode } from "@bitlakelab/cavs-sdk";
 
 const cavs = new CavsClient();
 const ac = new AbortController();

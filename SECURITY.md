@@ -16,7 +16,7 @@ CAVS is pre-1.0. Security fixes are applied to the latest release and `main`.
 Report privately using GitHub's private vulnerability reporting:
 <https://github.com/Bit-Lake-Lab/cavs/security/advisories/new>
 
-Or email **orelvis15@gmail.com** with:
+Or email **admin@bitlakelab.com** with:
 
 - a description of the issue and its impact,
 - steps to reproduce (a minimal proof of concept if possible),

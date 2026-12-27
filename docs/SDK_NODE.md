@@ -5,20 +5,20 @@ CAVS CLI uses through a stable C ABI (via [koffi](https://koffi.dev)) — it
 does not shell out to the CLI. See [SDKS.md](SDKS.md) for the shared
 architecture, envelope, operations and error model.
 
-- Package: `@orelvis15/cavs-sdk`
+- Package: `@bitlakelab/cavs-sdk`
 
 ## Install
 
 ```sh
-npm install @orelvis15/cavs-sdk
+npm install @bitlakelab/cavs-sdk
 ```
 
 Released builds ship the native library in per-platform packages, resolved
 automatically as optional dependencies:
 
-- `@orelvis15/cavs-sdk-linux-x64`
-- `@orelvis15/cavs-sdk-darwin-arm64`
-- `@orelvis15/cavs-sdk-win32-x64`
+- `@bitlakelab/cavs-sdk-linux-x64`
+- `@bitlakelab/cavs-sdk-darwin-arm64`
+- `@bitlakelab/cavs-sdk-win32-x64`
 - …and the other supported targets.
 
 ## Native library resolution
@@ -27,7 +27,7 @@ The native binding resolves the library in this order:
 
 1. `CAVS_SDK_LIBRARY` — an explicit path to the library file (overrides
    everything).
-2. The per-platform package `@orelvis15/cavs-sdk-<os>-<arch>` (`os` is
+2. The per-platform package `@bitlakelab/cavs-sdk-<os>-<arch>` (`os` is
    `linux` / `darwin` / `win32`, `arch` is `x64` / `arm64`).
 3. The local `native/` staging directory (source checkout).
 
@@ -45,7 +45,7 @@ CAVS_SDK_LIBRARY=/path/to/libcavs_sdk.dylib node app.js   # override
 ## Quickstart
 
 ```ts
-import { CavsClient } from "@orelvis15/cavs-sdk";
+import { CavsClient } from "@bitlakelab/cavs-sdk";
 
 const cavs = new CavsClient();
 try {
@@ -78,7 +78,7 @@ rejects with a `CavsError`.
 Module-level metadata helpers:
 
 ```ts
-import { version, abiVersion } from "@orelvis15/cavs-sdk";
+import { version, abiVersion } from "@bitlakelab/cavs-sdk";
 
 version();    // native SDK version
 abiVersion(); // native C ABI contract version
@@ -379,7 +379,7 @@ Well-known codes are exported as `ErrorCode` (the engine defines the full
 set):
 
 ```ts
-import { CavsClient, CavsError, ErrorCode } from "@orelvis15/cavs-sdk";
+import { CavsClient, CavsError, ErrorCode } from "@bitlakelab/cavs-sdk";
 
 try {
   await cavs.analyze({ oldPath: "Build_v1", newPath: "Build_v2" });
@@ -409,7 +409,7 @@ you can compare against any of them.
 ## CI example
 
 ```ts
-import { CavsClient } from "@orelvis15/cavs-sdk";
+import { CavsClient } from "@bitlakelab/cavs-sdk";
 
 const cavs = new CavsClient();
 try {

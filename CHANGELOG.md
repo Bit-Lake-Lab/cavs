@@ -6,6 +6,31 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.1.0] — Published by Bit Lake Lab
+
+The SDKs move to Bit Lake Lab's own coordinates. The code is the same as 2.0.1.
+
+### Upgrade notes
+
+- **Node:** the package is now `@bitlakelab/cavs-sdk`, with its native
+  packages `@bitlakelab/cavs-sdk-<os>-<arch>`. Replace the dependency
+  (`npm uninstall @orelvis15/cavs-sdk && npm install @bitlakelab/cavs-sdk`) and
+  the imports (`from "@bitlakelab/cavs-sdk"`). `@orelvis15/cavs-sdk` stops at
+  2.0.1.
+- **Kotlin/JVM:** the coordinates are now `com.bitlakelab.cavs:cavs-sdk`. The
+  Kotlin packages (`com.cavs.sdk…`) do not change, so only the dependency line
+  changes. `io.github.orelvis15:cavs-sdk` stops at 2.0.1.
+- **Rust and Go:** no change. The crates keep their names, and the Go module
+  stays `github.com/Bit-Lake-Lab/cavs/sdks/go/v2`.
+
+### Changed
+
+- Maven Central artifacts are signed with Bit Lake Lab's key
+  (`129E676353E88CEC8BBF92D875C182E6AA661F67`, "Bit Lake Lab
+  <admin@bitlakelab.com>").
+- Package metadata, the POM's developer, `NOTICE`, the licence appendix and the
+  security and conduct contacts name Bit Lake Lab (admin@bitlakelab.com).
+
 ## [2.0.1] — The npm package loads its native library
 
 Only the Node SDK and the release workflow change. The crates, the Kotlin
