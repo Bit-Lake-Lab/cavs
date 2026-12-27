@@ -56,12 +56,15 @@ git push origin v1.3.0 plugins-v0.2.0 desktop-v1.1.0
 
 Only the **core + SDKs** release is marked as the repository's `latest`
 release. The plugins and desktop releases are published with `make_latest:
-false` so they don't hijack that pointer. The landing page and the README
+false` so they don't hijack that pointer. The website and the README
 resolve each product's latest version independently:
 
-- **Landing** — `landing/assets/versions.js` fetches the GitHub Releases API
-  and fills in per-product versions, release links and direct download links by
-  matching each release's tag prefix and asset filenames.
+- **Website** — [bitlakelab.com/cavs](https://bitlakelab.com/cavs) fetches the
+  GitHub Releases API in the browser and fills in per-product versions, release
+  links and direct download links by matching each release's tag prefix and
+  asset filenames (`.msi` or `-setup.exe`, `.dmg`, `.AppImage` or `.deb`, and
+  `godot`/`unity`/`unreal` in a plugin `.zip`). Renaming a release asset
+  away from those patterns breaks its download button there.
 - **README** — shields.io badges read the latest version live from crates.io,
   npm, Maven Central and (filtered by tag prefix) the GitHub Releases API.
 
