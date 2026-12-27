@@ -23,4 +23,8 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant: merged into zbus 6; reached only through tauri-plugin-opener -> zbus 5 (Linux/BSD)" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names: merged into zbus 6; reached only through tauri-plugin-opener -> zbus 5 (Linux/BSD)" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: merged into zbus 6; reached only through tauri-plugin-opener -> zbus 5 (Linux/BSD)" },
+    # Fixed only in zbus 6.9; tauri-plugin-opener 2.7.3 (the newest 2.x) asks for
+    # zbus ^5.9. The opener is a D-Bus client for "show in folder"; a peer that
+    # sends a header field zbus 5 does not know makes that call fail, nothing more.
+    { id = "RUSTSEC-2026-0724", reason = "zbus < 6.9 stops reading at an unknown header field; reached only through tauri-plugin-opener -> zbus 5 (Linux/BSD), no 2.x release on zbus 6 yet" },
 ]
