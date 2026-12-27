@@ -29,9 +29,11 @@ jobs:
       matrix:
         include:
           # Two separate macOS builds (Apple Silicon + Intel) rather than a
-          # universal binary, so each installer stays lean.
-          - { platform: macos-latest,   label: macos-arm64, args: '--target aarch64-apple-darwin',  rust-targets: 'aarch64-apple-darwin' }
-          - { platform: macos-latest,   label: macos-x64,   args: '--target x86_64-apple-darwin',   rust-targets: 'x86_64-apple-darwin' }
+          # universal binary, so each installer stays lean. Both run on the
+          # Intel image (Apple Silicon cross-compiled): hosted arm64 macOS
+          # runners have been too short of capacity to pick release jobs up.
+          - { platform: macos-15-intel, label: macos-arm64, args: '--target aarch64-apple-darwin',  rust-targets: 'aarch64-apple-darwin' }
+          - { platform: macos-15-intel, label: macos-x64,   args: '--target x86_64-apple-darwin',   rust-targets: 'x86_64-apple-darwin' }
           # rpm bundling needs rpmbuild (absent on the runner); ship deb +
           # AppImage, which is what the landing's download matcher expects.
           - { platform: ubuntu-22.04,   label: linux-x64,   args: '--bundles deb,appimage',         rust-targets: '' }
