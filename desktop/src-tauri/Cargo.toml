@@ -2,7 +2,7 @@
 name = "cavs-desktop"
 version = "1.3.0"
 description = "CAVS Desktop — local build/update lab for large files"
-authors = ["Orelvis Lago Vasallo <orelvis15@gmail.com>"]
+authors = ["Bit Lake Lab <admin@bitlakelab.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/Bit-Lake-Lab/cavs"
 edition = "2021"

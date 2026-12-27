@@ -5,7 +5,7 @@ plugins {
     `maven-publish`
 }
 
-group = "io.github.orelvis15"
+group = "com.bitlakelab.cavs"
 version = "2.0.1"
 
 // Build and test on the current LTS JDK, but emit Java 22 bytecode: the FFM

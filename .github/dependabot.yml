@@ -96,7 +96,7 @@ updates:
     ignore:
       # The per-platform native packages are this repository's own release
       # artifacts: the release commit bumps them with the SDK version.
-      - dependency-name: "@orelvis15/cavs-sdk-*"
+      - dependency-name: "@bitlakelab/cavs-sdk-*"
       # The type definitions follow the oldest Node release the SDK supports
       # (engines.node); raise both together, by hand.
       - dependency-name: "@types/node"

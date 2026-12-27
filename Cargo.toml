@@ -32,7 +32,7 @@ version = "2.0.1"
 edition = "2021"
 rust-version = "1.89"
 license = "Apache-2.0"
-authors = ["Orelvis Lago Vasallo <orelvis15@gmail.com>"]
+authors = ["Bit Lake Lab <admin@bitlakelab.com>"]
 repository = "https://github.com/Bit-Lake-Lab/cavs"
 
 [workspace.dependencies]

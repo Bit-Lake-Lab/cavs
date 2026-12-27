@@ -1,4 +1,4 @@
-# @orelvis15/cavs-sdk
+# @bitlakelab/cavs-sdk
 
 Node.js / TypeScript SDK for CAVS. It loads the same compiled Rust core the
 CAVS CLI uses through a stable C ABI (via [koffi](https://koffi.dev)) — it
@@ -7,11 +7,11 @@ does not shell out to the CLI.
 ## Install
 
 ```sh
-npm install @orelvis15/cavs-sdk
+npm install @bitlakelab/cavs-sdk
 ```
 
 Released builds ship the native library in per-platform packages
-(`@orelvis15/cavs-sdk-linux-x64`, `@orelvis15/cavs-sdk-darwin-arm64`, `@orelvis15/cavs-sdk-win32-x64`, …),
+(`@bitlakelab/cavs-sdk-linux-x64`, `@bitlakelab/cavs-sdk-darwin-arm64`, `@bitlakelab/cavs-sdk-win32-x64`, …),
 resolved automatically. For local development against a source checkout:
 
 ```sh
@@ -24,7 +24,7 @@ npm test
 ## Quickstart
 
 ```ts
-import { CavsClient } from "@orelvis15/cavs-sdk";
+import { CavsClient } from "@bitlakelab/cavs-sdk";
 
 const cavs = new CavsClient();
 try {

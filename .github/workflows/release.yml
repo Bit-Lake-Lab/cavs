@@ -239,7 +239,7 @@ jobs:
           (cd "$SMOKE" && npm init -y >/dev/null \
             && npm install --no-save "$SMOKE"/pkgs/*.tgz \
             && env -u CAVS_SDK_LIBRARY node -e '
-                 const cavs = require("@orelvis15/cavs-sdk");
+                 const cavs = require("@bitlakelab/cavs-sdk");
                  const want = process.argv[1];
                  if (cavs.version() !== want) throw new Error("loaded cavs " + cavs.version() + ", expected " + want);
                  console.log("npm smoke test: cavs " + cavs.version() + " loaded from the linux-x64 package");
