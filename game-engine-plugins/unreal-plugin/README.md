@@ -19,9 +19,9 @@ through the stable C ABI (`libcavs_sdk`).
    `CavsSdk/` folder into your project's `Plugins/` directory.
 2. The zip already includes the native library under
    `Source/ThirdParty/CavsSdkLibrary/lib/<Platform>/` for `Win64` (`cavs_sdk.dll`,
-   `cavs_sdk.dll.lib`), `Linux` x64 (`libcavs_sdk.so`) and `Mac` Intel (`libcavs_sdk.dylib`,
-   x86_64 only). For Apple silicon, put an arm64 `libcavs_sdk.dylib` from the
-   `cavs-sdk-native-<version>-aarch64-apple-darwin` release archive in `lib/Mac/`.
+   `cavs_sdk.dll.lib`), `Linux` x64 (`libcavs_sdk.so`) and `Mac` (`libcavs_sdk.dylib`, one
+   universal library for Apple silicon and Intel; from plugins 0.3.1, which also gives it an
+   `@rpath` install name).
 3. Regenerate project files and build. Enable the **CAVS Content Delivery**
    plugin in the editor.
 

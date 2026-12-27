@@ -16,7 +16,7 @@ Docs: [bitlakelab.com/cavs/sdk-go](https://bitlakelab.com/cavs/sdk-go).
 ## Install
 
 ```sh
-go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2@v2.2.0
+go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2@v2.2.1
 ```
 
 ```go
@@ -24,14 +24,15 @@ import "github.com/Bit-Lake-Lab/cavs/sdks/go/v2/cavs"
 ```
 
 The module ships the C header but not the native library. Download
-`cavs-sdk-native-v2.2.0-<target>` from the [release](https://github.com/Bit-Lake-Lab/cavs/releases/tag/v2.2.0)
-(Linux needs glibc 2.38+), extract it, and point cgo at it:
+`cavs-sdk-native-v2.2.1-<target>` from the [release](https://github.com/Bit-Lake-Lab/cavs/releases/tag/v2.2.1)
+(Linux needs glibc 2.28+), extract it, and point cgo at it:
 
 ```sh
 export CGO_LDFLAGS="-L/opt/cavs-sdk -Wl,-rpath,/opt/cavs-sdk"
-# macOS: also run once, so the binary finds the library through its rpath
-install_name_tool -id @rpath/libcavs_sdk.dylib /opt/cavs-sdk/libcavs_sdk.dylib
 ```
+
+(With 2.2.0, macOS also needed `install_name_tool -id @rpath/libcavs_sdk.dylib` on the library;
+from 2.2.1 it ships with that install name.)
 
 ## Building the native library
 

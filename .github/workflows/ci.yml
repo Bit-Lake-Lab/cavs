@@ -204,9 +204,23 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      # On Linux this also fails if a binary needs a glibc newer than 2.28.
       - name: Build binaries
-        run: >
-          cargo build --target ${{ matrix.target }}
-          --bin cavs --bin cavs-server --bin cavs-client --bin cavs-lfs-agent
+        shell: bash
+        run: |
+          set -euo pipefail
+          BINS=(--bin cavs --bin cavs-server --bin cavs-client --bin cavs-lfs-agent)
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            .github/scripts/manylinux-build.sh ${{ matrix.target }} "${BINS[@]}"
+          else
+            cargo build --target ${{ matrix.target }} "${BINS[@]}"
+          fi
       - name: Build SDK native library
-        run: cargo build --target ${{ matrix.target }} -p cavs-ffi
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            .github/scripts/manylinux-build.sh ${{ matrix.target }} -p cavs-ffi
+          else
+            cargo build --target ${{ matrix.target }} -p cavs-ffi
+          fi

@@ -6,12 +6,29 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.2.1] — Binaries that run on more systems
+
+### Fixed
+
+- **Linux:** the prebuilt binaries and the SDK's native library (in the release archives, the
+  npm platform packages and the Maven jar) need only glibc 2.28. They are built in a
+  manylinux_2_28 container instead of on the runner's own Ubuntu, which had raised the floor to
+  glibc 2.38 or 2.39. They run on Debian 10+, Ubuntu 20.04+, RHEL/Rocky/Alma 8+ and Amazon Linux
+  2023. CI now fails if a Linux binary needs a newer glibc.
+- **macOS:** `libcavs_sdk.dylib` has an `@rpath` install name. It used to record the CI runner's
+  build path, so a program linked against it (Go, an Unreal module) failed to load it.
+- **Engine plugins 0.3.1:** the Unity and Unreal zips carry one universal macOS library (Apple
+  silicon and Intel). The Unity zip used to keep only the arm64 build, because both were copied to
+  the same folder; the Unreal zip carried only x86_64.
+
 ### Changed
 
 - The website moved to [bitlakelab.com/cavs](https://bitlakelab.com/cavs), as a
   Bit Lake Lab product. The repository no longer carries it: `landing/` and its
   GitHub Pages workflow are gone, and `bit-lake-lab.github.io/cavs` is no longer
   served.
+- Every README says how to install, what it needs and how to start. The seven crates that had no
+  README now have one.
 
 ## [2.2.0] — The SDKs are CAV Core
 

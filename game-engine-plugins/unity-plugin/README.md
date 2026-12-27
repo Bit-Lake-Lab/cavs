@@ -22,12 +22,12 @@ Requires Unity 2021.3 or newer.
    `com.cavs.sdk/` folder into your project's `Packages/` directory (or add it with the Package
    Manager's "add from disk").
 2. The zip already includes the native library under `Plugins/` for Windows x64, Linux x64,
-   Linux arm64 and macOS arm64 (Apple silicon). `DllImport` uses the base name `cavs_sdk`; Unity
-   resolves the platform prefix and suffix.
+   Linux arm64 and macOS (one universal library: Apple silicon and Intel; from plugins 0.3.1).
+   `DllImport` uses the base name `cavs_sdk`; Unity resolves the platform prefix and suffix.
 
    Other targets need `cavs-ffi` built for them (see `docs/SDK_NATIVE_ABI.md`) and placed under
-   `Plugins/`: macOS Intel (`Plugins/macOS/`), Android arm64 (`Plugins/Android/arm64-v8a/`) or
-   iOS arm64 (`libcavs_sdk.a`, `Plugins/iOS/`).
+   `Plugins/`: Android arm64 (`Plugins/Android/arm64-v8a/`) or iOS arm64 (`libcavs_sdk.a`,
+   `Plugins/iOS/`).
 
 ## Use
 

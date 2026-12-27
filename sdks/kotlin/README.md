@@ -8,14 +8,14 @@ Docs: [bitlakelab.com/cavs/sdk-kotlin](https://bitlakelab.com/cavs/sdk-kotlin).
 ## Install (Maven Central)
 
 ```kotlin
-implementation("com.bitlakelab:cav-core:2.2.0")
+implementation("com.bitlakelab:cav-core:2.2.1")
 ```
 
 ```xml
 <dependency>
   <groupId>com.bitlakelab</groupId>
   <artifactId>cav-core</artifactId>
-  <version>2.2.0</version>
+  <version>2.2.1</version>
 </dependency>
 ```
 
@@ -30,7 +30,7 @@ backend can slot in without changing `CavsClient`.
 
 ## Native library
 
-The published jar bundles the native library for linux-x86_64, linux-aarch64 (glibc 2.38+),
+The published jar bundles the native library for linux-x86_64, linux-aarch64 (glibc 2.28+),
 macos-x86_64, macos-aarch64 and windows-x86_64 (under `native/<os>-<arch>/`) and extracts it at
 run time. `CAVS_SDK_LIBRARY` is needed only for local builds or other platforms. For local
 development, build it from the Rust workspace (Rust 1.89+) and point the loader at it:
