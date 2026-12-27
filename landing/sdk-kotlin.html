@@ -60,9 +60,9 @@
   <div class="wrap">
     <span class="eyebrow"><a href="products.html#sdks" style="color:inherit;">SDKs</a> · Kotlin / JVM</span>
     <h1>CAVS for the <span class="accent">JVM</span>.</h1>
-    <p class="section-sub">Idiomatic Kotlin over the same Rust core the CLI uses, through the Java Foreign Function &amp; Memory API (<span class="mono">JEP&nbsp;454</span>). Typed <span class="mono">@Serializable</span> data classes, an <span class="mono">AutoCloseable</span> client, <span class="mono">CompletableFuture</span> async and progress lambdas. Published as <span class="mono">com.bitlakelab.cavs:cavs-sdk</span>.</p>
+    <p class="section-sub">Idiomatic Kotlin over the same Rust core the CLI uses, through the Java Foreign Function &amp; Memory API (<span class="mono">JEP&nbsp;454</span>). Typed <span class="mono">@Serializable</span> data classes, an <span class="mono">AutoCloseable</span> client, <span class="mono">CompletableFuture</span> async and progress lambdas. Published as <span class="mono">com.bitlakelab:cav-core</span>.</p>
     <div class="hero-cta" style="margin-top:22px;">
-      <a class="btn btn-primary" href="https://central.sonatype.com/artifact/com.bitlakelab.cavs/cavs-sdk" target="_blank" rel="noopener">On Maven Central</a>
+      <a class="btn btn-primary" href="https://central.sonatype.com/artifact/com.bitlakelab/cav-core" target="_blank" rel="noopener">On Maven Central</a>
       <a class="btn btn-ghost" href="https://github.com/Bit-Lake-Lab/cavs/blob/main/docs/SDK_KOTLIN.md" target="_blank" rel="noopener">Full reference</a>
     </div>
   </div>
@@ -72,7 +72,7 @@
 <section style="padding-top:40px;">
   <div class="wrap">
     <div class="cards g3">
-      <div class="prod reveal"><div class="prod-top"><div><h3>Coordinates</h3><div class="prod-cmd">com.bitlakelab.cavs:cavs-sdk:<span data-cavs-vertext="core">2.1.0</span></div></div></div><p>Gradle and Maven. The published jar bundles the native library per platform, with a SHA-256 sidecar the loader verifies.</p></div>
+      <div class="prod reveal"><div class="prod-top"><div><h3>Coordinates</h3><div class="prod-cmd">com.bitlakelab:cav-core:<span data-cavs-vertext="core">2.2.0</span></div></div></div><p>Gradle and Maven. The published jar bundles the native library per platform, with a SHA-256 sidecar the loader verifies.</p></div>
       <div class="prod reveal" style="transition-delay:.05s"><div class="prod-top"><div><h3>Requires</h3><div class="prod-cmd">Java 22+</div></div></div><p>The native bridge uses the FFM API finalized in Java&nbsp;22. Run with <span class="mono">--enable-native-access=ALL-UNNAMED</span>.</p></div>
       <div class="prod reveal" style="transition-delay:.1s"><div class="prod-top"><div><h3>Backend seam</h3><div class="prod-cmd">NativeBridge</div></div></div><p>The FFM backend sits behind an interface, so an alternative bridge can slot in without touching <span class="mono">CavsClient</span>.</p></div>
     </div>
@@ -89,13 +89,13 @@
     </div>
     <pre class="code"><span class="comment">// build.gradle.kts</span>
 dependencies {
-    implementation("com.bitlakelab.cavs:cavs-sdk:<span data-cavs-vertext="core">2.1.0</span>")
+    implementation("com.bitlakelab:cav-core:<span data-cavs-vertext="core">2.2.0</span>")
 }</pre>
     <pre class="code" style="margin-top:16px;"><span class="comment">&lt;!-- pom.xml --&gt;</span>
 &lt;dependency&gt;
-  &lt;groupId&gt;com.bitlakelab.cavs&lt;/groupId&gt;
-  &lt;artifactId&gt;cavs-sdk&lt;/artifactId&gt;
-  &lt;version&gt;<span data-cavs-vertext="core">2.1.0</span>&lt;/version&gt;
+  &lt;groupId&gt;com.bitlakelab&lt;/groupId&gt;
+  &lt;artifactId&gt;cav-core&lt;/artifactId&gt;
+  &lt;version&gt;<span data-cavs-vertext="core">2.2.0</span>&lt;/version&gt;
 &lt;/dependency&gt;</pre>
     <div class="term" style="margin-top:16px;">
       <div class="term-bar">

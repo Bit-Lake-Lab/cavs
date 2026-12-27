@@ -14,7 +14,7 @@ npm run native     # local dev only: builds cavs-ffi (release) and stages the li
 npm run build      # compiles src/ and examples/ into dist/
 ```
 
-If you installed the published package (`npm install @bitlakelab/cavs-sdk`), the
+If you installed the published package (`npm install @bitlakelab/cav-core`), the
 native library ships in a per-platform package and `npm run native` is not
 needed. Run all commands below from `sdks/node`.
 

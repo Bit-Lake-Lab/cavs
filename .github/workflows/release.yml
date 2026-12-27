@@ -239,7 +239,7 @@ jobs:
           (cd "$SMOKE" && npm init -y >/dev/null \
             && npm install --no-save "$SMOKE"/pkgs/*.tgz \
             && env -u CAVS_SDK_LIBRARY node -e '
-                 const cavs = require("@bitlakelab/cavs-sdk");
+                 const cavs = require("@bitlakelab/cav-core");
                  const want = process.argv[1];
                  if (cavs.version() !== want) throw new Error("loaded cavs " + cavs.version() + ", expected " + want);
                  console.log("npm smoke test: cavs " + cavs.version() + " loaded from the linux-x64 package");
@@ -329,13 +329,13 @@ jobs:
           # Central rejects a duplicate GAV with a 400/409 whose body says the
           # version is already published/promoted; anything else is fatal.
           if out=$(mvn -B -Prelease -DskipTests -Dgpg.passphrase="${GPG_PASSPHRASE:-}" deploy 2>&1); then
-            echo "$out"; echo "published cavs-sdk $VERSION to Maven Central"
+            echo "$out"; echo "published cav-core $VERSION to Maven Central"
           else
             echo "$out"
             if echo "$out" | grep -qiE "already (exists|published|promoted|released)|has already been|duplicate|409 conflict|version .* exists"; then
-              echo "skip cavs-sdk $VERSION (this version is already on Maven Central)"
+              echo "skip cav-core $VERSION (this version is already on Maven Central)"
             else
-              echo "::error::Maven Central deploy failed for cavs-sdk $VERSION"
+              echo "::error::Maven Central deploy failed for cav-core $VERSION"
               exit 1
             fi
           fi

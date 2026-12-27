@@ -5,8 +5,8 @@ plugins {
     `maven-publish`
 }
 
-group = "com.bitlakelab.cavs"
-version = "2.1.0"
+group = "com.bitlakelab"
+version = "2.2.0"
 
 // Build and test on the current LTS JDK, but emit Java 22 bytecode: the FFM
 // native bridge (JEP 454) is final in Java 22, so that stays the minimum
@@ -91,7 +91,7 @@ publishing {
     publications {
         create<MavenPublication>("maven") {
             from(components["java"])
-            artifactId = "cavs-sdk"
+            artifactId = "cav-core"
             pom {
                 name = "CAVS SDK"
                 description = "Kotlin/JVM SDK for CAVS, over the native Rust core via the C ABI"

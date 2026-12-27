@@ -4,13 +4,13 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>com.bitlakelab.cavs</groupId>
-  <artifactId>cavs-sdk</artifactId>
-  <version>2.1.0</version>
+  <groupId>com.bitlakelab</groupId>
+  <artifactId>cav-core</artifactId>
+  <version>2.2.0</version>
   <packaging>jar</packaging>
 
-  <name>CAVS SDK</name>
-  <description>Kotlin/JVM SDK for CAVS, over the native Rust core via the C ABI</description>
+  <name>CAV Core</name>
+  <description>CAV Core for Kotlin/JVM: the CAVS SDK over the native Rust core, through the C ABI</description>
   <url>https://github.com/Bit-Lake-Lab/cavs</url>
 
   <licenses>
