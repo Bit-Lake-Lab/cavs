@@ -67,11 +67,12 @@ struct Cli {
 #[tokio::main]
 async fn main() -> Result<()> {
     // Pick the rustls crypto provider explicitly rather than by crate
-    // features (idempotent — ignore if something already installed one).
-    // rustls 0.23.48 deprecated ring for lacking post-quantum key exchange;
-    // it stays the provider until CAVS moves its clients and servers together.
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // features (idempotent — ignore if something already installed one):
+    // aws-lc-rs, whose default key exchange groups put the hybrid
+    // post-quantum X25519MLKEM768 first and still accept X25519 and the NIST
+    // curves from clients without it. axum-server builds its TLS config on
+    // this process-wide default.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let cli = Cli::parse();
     let state = Arc::new(match &cli.store {
         Some(dir) => AppState::load_store(dir, cli.max_cold, cli.web_wasm)?,

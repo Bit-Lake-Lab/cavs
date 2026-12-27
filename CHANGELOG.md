@@ -167,6 +167,29 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   database holds when it opens it. `chrono`, flagged unmaintained
   (RUSTSEC-2026-0543), is replaced by `jiff`.
 
+### Security
+
+- **Post-quantum key exchange on every TLS connection.** The HTTP clients
+  (`cavs_fetch::http_agent`, so the SDKs through the C ABI, `cavs-client` and
+  `cavs-lfs-agent`) and the HTTPS listener of `cavs-server` move from rustls'
+  ring provider to aws-lc-rs. Its default key exchange groups put the hybrid
+  X25519MLKEM768 first, so a connection between CAVS programs, or to a server
+  that supports it (Cloudflare does), cannot be decrypted later from a
+  recording by a quantum computer. X25519 and the NIST curves are still
+  offered and accepted, so peers without post-quantum support connect as
+  before. ring has no post-quantum key exchange and rustls 0.23.48 deprecated
+  its provider for that; nothing in the workspace builds ring any more, and
+  rcgen signs `--tls-self-signed` certificates with aws-lc-rs too.
+  - `cavs_fetch::tls_provider()` is the one provider every agent is handed;
+    still no process-wide default needed.
+  - aws-lc-sys compiles AWS-LC from C on every target, the SDK native
+    libraries included. A C compiler is all it needs on the release targets
+    (no CMake, Go or bindgen; on Windows x86_64 rustls turns on prebuilt NASM
+    objects). Its symbols are prefixed and not exported from `cavs_sdk`.
+  - Release builds on macOS arm64: `cavs-client` 4.10 → 5.62 MB,
+    `cavs-server` 5.92 → 7.45 MB, `libcavs_sdk.dylib` 4.46 → 5.96 MB; `cavs`
+    does not use TLS and is unchanged.
+
 ## [1.8.0] — zstd 0.14, re-encoding repack, sync modes, cheaper ledger saves
 
 ### Added
