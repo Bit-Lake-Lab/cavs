@@ -3,6 +3,14 @@
 The `cavs-server` binary serves `.cavs` assets (or a global store) over
 HTTP/HTTPS, sending each client only the chunks it lacks.
 
+## Install
+
+```sh
+cargo install cavs-server   # installs the `cavs-server` binary; Rust 1.89+
+```
+
+Prebuilt binaries: [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest).
+
 ## How it works
 
 On session open, the client announces its **have-set** (the chunks already in
@@ -54,3 +62,7 @@ cavs-server *.cavs --tls-self-signed ./tls    # dev: generates a self-signed cer
 - `--web-wasm <path>` — serve the browser player's WASM module (built separately).
 
 Run `cavs-server --help` for all options.
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).

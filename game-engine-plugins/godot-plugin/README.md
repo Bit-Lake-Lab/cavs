@@ -7,7 +7,7 @@ and mounted with `ProjectSettings.load_resource_pack()`.
 
 Measured with real PCKs exported by Godot 4.7: updates of **−67% to −70%**
 versus downloading the full compressed PCK, with near-free re-downloads. See
-[`../docs/BENCHMARKS.md`](../docs/BENCHMARKS.md).
+[BENCHMARKS.md](https://github.com/Bit-Lake-Lab/cavs/blob/main/docs/BENCHMARKS.md).
 
 ## Architecture
 
@@ -32,8 +32,11 @@ versus downloading the full compressed PCK, with near-free re-downloads. See
 
 ## Install
 
-1. Copy the `addons/cavs/` folder from this directory into your Godot
-   project's root (so you get `res://addons/cavs/`).
+Tested with Godot 4.7 (the demo project targets 4.7).
+
+1. Download `cavs-godot-plugin-<version>.zip` from the [plugin releases](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins) and unzip it
+   into your project's root (it contains `addons/cavs/`), or copy the `addons/cavs/` folder from
+   this directory (either way you get `res://addons/cavs/`).
 2. Enable it in *Project → Project Settings → Plugins* (the runtime also works
    with a plain `preload("res://addons/cavs/cavs_client.gd")` even if the
    plugin is not enabled).
@@ -42,12 +45,9 @@ versus downloading the full compressed PCK, with near-free re-downloads. See
 
 ## Getting started (end to end)
 
-You need the CAVS command-line tools once, to package and serve your builds.
-Build them from the repository root:
-
-```sh
-cargo build --release      # produces target/release/{cavs,cavs-server}
-```
+You need the CAVS command-line tools once, to package and serve your builds. Install them with
+`cargo install cavs-cli cavs-server` (Rust 1.89+), or take the prebuilt binaries from the
+[latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest).
 
 **1. (once) Create a signing key** so clients can verify your releases:
 
@@ -120,3 +120,7 @@ only fetches what is missing.
 - **Early mounting**: mount packs as early as possible (ideally in the boot
   autoload/scene) - Godot recommends loading resource packs before scenes that
   depend on them are preloaded.
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/game-engine-plugins/godot-plugin/LICENSE).

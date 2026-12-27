@@ -6,8 +6,9 @@ via the `runQuickstart` / `runPreview` tasks.
 
 ## Prerequisites
 
-- **Java 22+** (the native bridge uses the FFM API, [JEP 454](https://openjdk.org/jeps/454)).
-  Gradle can auto-provision a Java 22 toolchain if the runner doesn't have one.
+- **JDK 25** toolchain (Gradle auto-provisions it through foojay if the machine lacks one); the
+  example classes target Java 22, the minimum for the FFM API ([JEP 454](https://openjdk.org/jeps/454)).
+- Gradle installed locally (no wrapper is checked in).
 - The native library, pointed to via `CAVS_SDK_LIBRARY`:
 
 ```sh
@@ -46,7 +47,7 @@ gradle runPreview --args="--old /path/to/Build_v1 --new /path/to/Build_v2"
 ## Notes
 
 - The run tasks enable native access (`--enable-native-access=ALL-UNNAMED`) and
-  forward `CAVS_SDK_LIBRARY` to the JVM for you, and they run on the Java 22
+  forward `CAVS_SDK_LIBRARY` to the JVM for you, and they run on the JDK 25
   toolchain launcher (the example classes are compiled for Java 22).
 - Add `-q` to silence Gradle's own logging and see only the example output.
 

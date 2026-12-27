@@ -16,49 +16,52 @@ stable C ABI (`libcavs_sdk`). No CVSP re-implementation, no shelling out.
 
 ## Install
 
-1. Copy this folder into your project's `Packages/` directory (or add it via
-   the Package Manager "add from disk").
-2. Download the `cavs-sdk-native-<version>-<target>` artifact for each
-   platform you ship from the project's releases and place the native library
-   under `Plugins/` so Unity bundles it:
+Requires Unity 2021.3 or newer.
 
-   | Platform | File | Unity Plugins path |
-   |---|---|---|
-   | Windows x64 | `cavs_sdk.dll` | `Plugins/x86_64/` |
-   | macOS (universal) | `libcavs_sdk.dylib` | `Plugins/macOS/` |
-   | Linux x64 | `libcavs_sdk.so` | `Plugins/x86_64/` |
-   | Android arm64 | `libcavs_sdk.so` | `Plugins/Android/arm64-v8a/` |
-   | iOS arm64 | `libcavs_sdk.a` (static) | `Plugins/iOS/` |
+1. Download `cavs-unity-plugin-<version>.zip` from the [plugin releases](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins) and copy its
+   `com.cavs.sdk/` folder into your project's `Packages/` directory (or add it with the Package
+   Manager's "add from disk").
+2. The zip already includes the native library under `Plugins/` for Windows x64, Linux x64,
+   Linux arm64 and macOS arm64 (Apple silicon). `DllImport` uses the base name `cavs_sdk`; Unity
+   resolves the platform prefix and suffix.
 
-   `DllImport` uses the base name `cavs_sdk`; Unity resolves the platform
-   prefix/suffix. (Native artifacts currently ship for desktop targets; mobile
-   targets require building `cavs-ffi` for those toolchains — see
-   `docs/SDK_NATIVE_ABI.md`.)
+   Other targets need `cavs-ffi` built for them (see `docs/SDK_NATIVE_ABI.md`) and placed under
+   `Plugins/`: macOS Intel (`Plugins/macOS/`), Android arm64 (`Plugins/Android/arm64-v8a/`) or
+   iOS arm64 (`libcavs_sdk.a`, `Plugins/iOS/`).
 
 ## Use
 
 ```csharp
+using System.IO;
 using Cavs;
+using UnityEngine;
 
-using var client = new CavsClient();
+public class CavsUpdate : MonoBehaviour
+{
+    async void Start()
+    {
+        using var client = new CavsClient();
 
-var result = await client.FetchStaticAsync(new FetchStaticRequest {
-    base_      = "https://cdn.example.com/game",  // a `store export --static-plans` tree
-    asset      = "game",
-    outputDir  = Path.Combine(Application.persistentDataPath, "cavs/install"),
-    cacheDir   = Path.Combine(Application.persistentDataPath, "cavs/cache"),
-    connections = 8,
-}, onProgress: ev => Debug.Log($"{ev.percentage:P0}"));
+        var result = await client.FetchStaticAsync(new FetchStaticRequest {
+            base_      = "https://cdn.example.com/game",  // a `store export --static-plans` tree
+            asset      = "game",
+            outputDir  = Path.Combine(Application.persistentDataPath, "cavs/install"),
+            cacheDir   = Path.Combine(Application.persistentDataPath, "cavs/cache"),
+            connections = 8,
+        }, onProgress: ev => Debug.Log($"{ev.percentage:P0}"));
 
-Debug.Log($"fetched {result.chunksFetched}, reused {result.chunksReused}, " +
-          $"saved {result.savedPercent:F1}%");
+        Debug.Log($"fetched {result.chunksFetched}, reused {result.chunksReused}, " +
+                  $"saved {result.savedPercent:F1}%");
+    }
+}
 ```
 
 The first install downloads the whole build once; every later launch downloads
 only the chunks that changed, reusing the persistent cache. Reconstruction is
 byte-identical and BLAKE3-verified or it fails — a torn file is never promoted.
 
-A ready-to-drop sample lives in `Samples~/SelfUpdate/`.
+A ready-to-drop sample lives in `Samples~/SelfUpdate/`: copy `CavsUpdater.cs` into `Assets/` (the
+Package Manager does not list it as a sample).
 
 ## Publishing content for this plugin
 
@@ -83,3 +86,7 @@ production.
 - **Planned:** an editor post-process that packages AssetBundle/Addressables
   output into a `.cavs` + static export in one click; typed wrappers for the
   analyze/preview/pack operations.
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).

@@ -4,6 +4,12 @@ Node.js / TypeScript SDK for CAVS. It loads the same compiled Rust core the
 CAVS CLI uses through a stable C ABI (via [koffi](https://koffi.dev)) — it
 does not shell out to the CLI.
 
+**Requirements:** Node.js 22+. Prebuilt native libraries for macOS arm64/x64, Linux x64/arm64
+(glibc 2.38+) and Windows x64. Other platforms (Alpine/musl, Windows arm64) need a source build
+(Rust 1.89+) and `CAVS_SDK_LIBRARY`.
+
+Docs: [bitlakelab.com/cavs/sdk-node](https://bitlakelab.com/cavs/sdk-node).
+
 ## Install
 
 ```sh
@@ -42,7 +48,8 @@ try {
 ## API
 
 `CavsClient` exposes `analyze`, `packDirectory`, `preview`, `createPlan`,
-`applyPlan`, `verifyInstall`, `benchmark` and `estimateSavings`. Every method
+`applyPlan`, `verifyInstall`, `benchmark`, `estimateSavings` and `fetchStatic`
+(`version()` and `abiVersion()` are exported too). Every method
 returns a `Promise` and accepts an options object:
 
 - `onProgress(event)` — stream `ProgressEvent`s. Progress runs the operation
@@ -65,6 +72,8 @@ npm run build
 node dist/examples/endToEnd.js
 ```
 
+From an installed package: `node node_modules/@bitlakelab/cav-core/dist/examples/endToEnd.js`.
+
 See [`examples/README.md`](examples/README.md) for the full list.
 
 ## CI example
@@ -77,3 +86,7 @@ const preview = await cavs.preview({
 });
 await uploadReport(preview);
 ```
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).

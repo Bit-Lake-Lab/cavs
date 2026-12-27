@@ -2,7 +2,7 @@
 
 The delivery engine: a Cargo workspace of Rust crates that implement the
 `.cavs` format, the content-addressable store, the CVSP protocol, and the
-three command-line tools (`cavs`, `cavs-server`, `cavs-client`).
+four command-line tools (`cavs`, `cavs-server`, `cavs-client`, `cavs-lfs-agent`).
 
 ## How it works
 
@@ -25,6 +25,25 @@ full picture and [`../docs/FORMAT.md`](../docs/FORMAT.md) for the byte layout.
 | [`cavs-cli`](cavs-cli) | **tool** `cavs` | Package / inspect / verify / reconstruct / manage the store / doctor / corruption matrix / bench suite |
 | [`cavs-server`](cavs-server) | **tool** `cavs-server` | Stateful HTTP/HTTPS origin (Range-resumable bootstrap endpoint) |
 | [`cavs-client`](cavs-client) | **tool** `cavs-client` | Native streaming client: persistent cache with verify/repair/gc, resume journal, retry with backoff |
+| [`cavs-lfs-agent`](cavs-lfs-agent) | **tool** `cavs-lfs-agent` | Git LFS standalone custom transfer agent: chunking, zstd and chunk-level dedup, so only changed bytes travel and get stored |
+| [`cavs-fetch`](cavs-fetch) | lib | Embeddable serverless/CDN fetch engine: plan, download by hash and reconstruct from a static export, with progress and cancellation |
+| [`cavs-object`](cavs-object) | lib | Content-addressed structural objects: canonical envelopes, domain-separated identity, dependency graphs |
+| [`cavs-signature`](cavs-signature) | lib | The `.cavssig` signature format: compact old-version block hashes for hybrid reconstruction |
+| [`cavs-rebuild-plan`](cavs-rebuild-plan) | lib | Hybrid reconstruction planning: cache, network and previous-artifact sources in one verified plan |
+| [`cavs-plan`](cavs-plan) | lib | Offline reconstruction plans (`.cavsplan`): deterministic diff, portable patches, journaled applies |
+| [`cavs-analyzer`](cavs-analyzer) | lib | Update models, pack-file diagnostics and layout recommendations for builds |
+| [`cavs-workspace`](cavs-workspace) | lib | Local app / depot / branch / build workspace model |
+| [`cavs-sdk-core`](cavs-sdk-core) | lib | The JSON operation engine shared by the C ABI and the language SDKs |
+| [`cavs-ffi`](cavs-ffi) | lib | The stable C ABI (`cavs_sdk.h`) the Go, Kotlin and Node SDKs bind to |
+
+## Install
+
+```sh
+cargo install cavs-cli cavs-server cavs-client cavs-lfs-agent   # Rust 1.89+
+```
+
+Or download the prebuilt binaries from the [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest): Linux x64/arm64 (glibc
+2.39+), macOS x64/arm64 and Windows x64.
 
 ## Build and test
 
@@ -46,3 +65,7 @@ cavs-client fetch http://127.0.0.1:8990 game_v2 -o out2 --cache ./cache
 
 Each tool has its own README with full options: [`cavs-cli`](cavs-cli/README.md),
 [`cavs-server`](cavs-server/README.md), [`cavs-client`](cavs-client/README.md).
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).

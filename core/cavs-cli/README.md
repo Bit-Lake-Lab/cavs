@@ -4,6 +4,14 @@ The `cavs` binary turns files and large builds into deduplicated, verifiable
 `.cavs` files, inspects and verifies them, reconstructs them byte-for-byte, and
 manages the global content-addressable store.
 
+## Install
+
+```sh
+cargo install cavs-cli   # installs the `cavs` binary; Rust 1.89+
+```
+
+Prebuilt binaries: [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest).
+
 ## How it works
 
 `cavs pack --raw` splits inputs into FastCDC chunks (~64 KiB), deduplicates
@@ -78,3 +86,7 @@ Run `cavs --help` or `cavs <command> --help` for all options.
 
 Nothing extra for `--raw` (generic file) mode. `ffmpeg`/`ffplay` on `PATH` only
 for the video mode.
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).
