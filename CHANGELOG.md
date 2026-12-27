@@ -6,6 +6,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.1] — The npm package loads its native library
+
+Only the Node SDK and the release workflow change. The crates, the Kotlin
+SDK and the Go module are republished at 2.0.1 unchanged, so every SDK keeps
+the same version.
+
 ### Fixed
 
 - **Node SDK:** the published `@orelvis15/cavs-sdk` now loads its native
@@ -17,6 +23,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Release:** before publishing to npm, the release installs the packages it
   is about to publish into an empty project and loads the native library
   through the linux-x64 package. If that fails, nothing is published.
+
+### Changed
+
+- **Node SDK:** a library staged by `npm run native` now takes precedence over
+  the platform package, so a checkout's tests load the library just built and
+  not one installed from npm. Installs are unaffected: the published package
+  carries no library of its own.
 
 ## [2.0.0] — Post-quantum TLS, packing without loading whole files, every dependency current
 

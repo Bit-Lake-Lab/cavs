@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "io.github.orelvis15"
-version = "2.0.0"
+version = "2.0.1"
 
 // Build and test on the current LTS JDK, but emit Java 22 bytecode: the FFM
 // native bridge (JEP 454) is final in Java 22, so that stays the minimum
