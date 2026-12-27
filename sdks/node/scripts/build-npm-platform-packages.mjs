@@ -1,4 +1,4 @@
-// Generate the per-platform npm packages (@bitlakelab/cavs-sdk-<os>-<arch>)
+// Generate the per-platform npm packages (@bitlakelab/cav-core-<os>-<arch>)
 // that carry the native library, from the release's native artifacts.
 //
 // Usage: node scripts/build-npm-platform-packages.mjs <artifacts-dir> <version>
@@ -40,7 +40,7 @@ for (const [target, info] of Object.entries(TARGETS)) {
     console.warn(`skip ${target}: ${info.lib} not found for ${target}`);
     continue;
   }
-  const pkgName = `@bitlakelab/cavs-sdk-${info.os}-${info.cpu}`;
+  const pkgName = `@bitlakelab/cav-core-${info.os}-${info.cpu}`;
   const pkgDir = join(outRoot, `${info.os}-${info.cpu}`);
   const nativeDir = join(pkgDir, "native");
   mkdirSync(nativeDir, { recursive: true });

@@ -6,6 +6,24 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.2.0] — The SDKs are CAV Core
+
+The SDK packages take the name CAV Core, next to the CAV Runtime SDKs. The code
+is the same as 2.1.0.
+
+### Upgrade notes
+
+- **Node:** the package is now `@bitlakelab/cav-core`. Its native packages are
+  `@bitlakelab/cav-core-<os>-<arch>`. Replace the dependency
+  (`npm uninstall @bitlakelab/cavs-sdk && npm install @bitlakelab/cav-core`) and
+  the imports (`from "@bitlakelab/cav-core"`). The API does not change.
+  `@bitlakelab/cavs-sdk` stops at 2.1.0.
+- **Kotlin/JVM:** the coordinates are now `com.bitlakelab:cav-core`. The Kotlin
+  packages (`com.cavs.sdk…`) do not change, so only the dependency line changes.
+  `com.bitlakelab.cavs:cavs-sdk` stops at 2.1.0.
+- **Rust and Go:** no change. The crates keep their names, and so does the
+  `cavs` command. The Go module stays `github.com/Bit-Lake-Lab/cavs/sdks/go/v2`.
+
 ## [2.1.0] — Published by Bit Lake Lab
 
 The SDKs move to Bit Lake Lab's own coordinates. The code is the same as 2.0.1.

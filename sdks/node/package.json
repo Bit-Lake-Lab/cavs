@@ -1,6 +1,6 @@
 {
-  "name": "@bitlakelab/cavs-sdk",
-  "version": "2.1.0",
+  "name": "@bitlakelab/cav-core",
+  "version": "2.2.0",
   "description": "Node.js SDK for CAVS — analyze, preview, pack, plan, apply, verify and benchmark large-file updates using the native Rust core.",
   "license": "Apache-2.0",
   "repository": {
@@ -28,11 +28,11 @@
     "koffi": "^3.5.1"
   },
   "optionalDependencies": {
-    "@bitlakelab/cavs-sdk-darwin-arm64": "2.1.0",
-    "@bitlakelab/cavs-sdk-darwin-x64": "2.1.0",
-    "@bitlakelab/cavs-sdk-linux-arm64": "2.1.0",
-    "@bitlakelab/cavs-sdk-linux-x64": "2.1.0",
-    "@bitlakelab/cavs-sdk-win32-x64": "2.1.0"
+    "@bitlakelab/cav-core-darwin-arm64": "2.2.0",
+    "@bitlakelab/cav-core-darwin-x64": "2.2.0",
+    "@bitlakelab/cav-core-linux-arm64": "2.2.0",
+    "@bitlakelab/cav-core-linux-x64": "2.2.0",
+    "@bitlakelab/cav-core-win32-x64": "2.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

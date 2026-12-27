@@ -153,8 +153,8 @@ library supports:
 
 | | Go | Kotlin/JVM | Node/TypeScript |
 |---|---|---|---|
-| Package | `github.com/Bit-Lake-Lab/cavs/sdks/go/v2` | `com.bitlakelab.cavs:cavs-sdk` | `@bitlakelab/cavs-sdk` |
-| Install | `go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2` | Gradle/Maven dependency | `npm install @bitlakelab/cavs-sdk` |
+| Package | `github.com/Bit-Lake-Lab/cavs/sdks/go/v2` | `com.bitlakelab:cav-core` | `@bitlakelab/cav-core` |
+| Install | `go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2` | Gradle/Maven dependency | `npm install @bitlakelab/cav-core` |
 | Bridge | cgo | Java FFM (JEP 454) | koffi |
 | Runtime requirement | Go 1.21+, C toolchain | Java 22+ | Node.js |
 | Async model | Synchronous methods driven by a background native job; `context.Context` propagates cancellation | Synchronous methods + `*Async` variants returning `CompletableFuture` | `Promise`-returning methods |

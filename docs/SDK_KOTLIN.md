@@ -6,7 +6,7 @@ native bridge uses the Java Foreign Function & Memory API (FFM). See
 [SDKS.md](SDKS.md) for the shared architecture, envelope, operations and error
 model.
 
-- Coordinates: `com.bitlakelab.cavs:cavs-sdk:2.1.0`
+- Coordinates: `com.bitlakelab:cav-core:2.2.0`
 - Package: `com.cavs.sdk` (models in `com.cavs.sdk.model`)
 
 ## Requirements
@@ -27,7 +27,7 @@ Gradle (Kotlin DSL):
 
 ```kotlin
 dependencies {
-    implementation("com.bitlakelab.cavs:cavs-sdk:2.1.0")
+    implementation("com.bitlakelab:cav-core:2.2.0")
 }
 ```
 
@@ -35,8 +35,8 @@ Maven:
 
 ```xml
 <dependency>
-  <groupId>com.bitlakelab.cavs</groupId>
-  <artifactId>cavs-sdk</artifactId>
+  <groupId>com.bitlakelab</groupId>
+  <artifactId>cav-core</artifactId>
   <version>1.2.0</version>
 </dependency>
 ```

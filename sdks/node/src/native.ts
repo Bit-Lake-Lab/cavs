@@ -39,7 +39,7 @@ function resolveLibraryPath(): string {
     // Local dev staging (npm run native).
     path.join(__dirname, "..", "native", name),
     path.join(__dirname, "..", "..", "native", name),
-    // Published per-platform package: @bitlakelab/cavs-sdk-<os>-<arch>.
+    // Published per-platform package: @bitlakelab/cav-core-<os>-<arch>.
     ...platformPackageCandidates(name),
   ].filter((p): p is string => !!p);
   for (const c of candidates) {
@@ -54,7 +54,7 @@ function resolveLibraryPath(): string {
 
 function platformPackageCandidates(name: string): string[] {
   try {
-    const pkg = `@bitlakelab/cavs-sdk-${osArch()}`;
+    const pkg = `@bitlakelab/cav-core-${osArch()}`;
     const dir = path.dirname(require.resolve(`${pkg}/package.json`));
     // scripts/build-npm-platform-packages.mjs puts the library in the
     // package's native/ directory; the package root is kept as a fallback.
