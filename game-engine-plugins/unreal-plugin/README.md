@@ -15,20 +15,17 @@ through the stable C ABI (`libcavs_sdk`).
 
 ## Install
 
-1. Copy this folder into your project's `Plugins/` directory (as
-   `Plugins/CavsSdk/`).
-2. Download the `cavs-sdk-native-<version>-<target>` artifact for each
-   platform you ship and place the library under
-   `Source/ThirdParty/CavsSdkLibrary/lib/<Platform>/`:
-
-   | Platform | Files |
-   |---|---|
-   | `Win64` | `cavs_sdk.dll`, `cavs_sdk.dll.lib` |
-   | `Mac` | `libcavs_sdk.dylib` |
-   | `Linux` | `libcavs_sdk.so` |
-
+1. Download `cavs-unreal-plugin-<version>.zip` from the [plugin releases](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins) and copy its
+   `CavsSdk/` folder into your project's `Plugins/` directory.
+2. The zip already includes the native library under
+   `Source/ThirdParty/CavsSdkLibrary/lib/<Platform>/` for `Win64` (`cavs_sdk.dll`,
+   `cavs_sdk.dll.lib`), `Linux` x64 (`libcavs_sdk.so`) and `Mac` Intel (`libcavs_sdk.dylib`,
+   x86_64 only). For Apple silicon, put an arm64 `libcavs_sdk.dylib` from the
+   `cavs-sdk-native-<version>-aarch64-apple-darwin` release archive in `lib/Mac/`.
 3. Regenerate project files and build. Enable the **CAVS Content Delivery**
    plugin in the editor.
+
+The `.uplugin` pins no engine version; the module targets Win64, Mac and Linux.
 
 ## Use (Blueprint or C++)
 
@@ -73,3 +70,7 @@ come from `cavs analyze steampipe` and `cavs analyze-packs` — see
   `Version()`.
 - **Planned:** a cook-time hook that packages PAK/IoStore output into a `.cavs`
   + static export; Blueprint nodes for analyze/preview.
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).

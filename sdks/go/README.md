@@ -8,12 +8,34 @@ to the CLI.
 
 - Go 1.21+
 - A C toolchain (cgo enabled)
-- The native library `libcavs_sdk.{so,dylib}` / `cavs_sdk.dll` and header,
-  staged under `cavs/native/`.
+- The native library `libcavs_sdk.{so,dylib}`. The package's cgo directives cover Linux and
+  macOS (x86_64, arm64); Windows needs your own `CGO_LDFLAGS`.
+
+Docs: [bitlakelab.com/cavs/sdk-go](https://bitlakelab.com/cavs/sdk-go).
+
+## Install
+
+```sh
+go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2@v2.2.0
+```
+
+```go
+import "github.com/Bit-Lake-Lab/cavs/sdks/go/v2/cavs"
+```
+
+The module ships the C header but not the native library. Download
+`cavs-sdk-native-v2.2.0-<target>` from the [release](https://github.com/Bit-Lake-Lab/cavs/releases/tag/v2.2.0)
+(Linux needs glibc 2.38+), extract it, and point cgo at it:
+
+```sh
+export CGO_LDFLAGS="-L/opt/cavs-sdk -Wl,-rpath,/opt/cavs-sdk"
+# macOS: also run once, so the binary finds the library through its rpath
+install_name_tool -id @rpath/libcavs_sdk.dylib /opt/cavs-sdk/libcavs_sdk.dylib
+```
 
 ## Building the native library
 
-From this directory:
+From a source checkout of this directory (needs Rust 1.89+):
 
 ```sh
 make native   # builds cavs-ffi (release) and stages the lib + header
@@ -57,7 +79,7 @@ func main() {
 ## API
 
 `Client` exposes `Analyze`, `PackDirectory`, `Preview`, `CreatePlan`,
-`ApplyPlan`, `VerifyInstall`, `Benchmark` and `EstimateSavings`. Every
+`ApplyPlan`, `VerifyInstall`, `Benchmark`, `EstimateSavings` and `FetchStatic`. Every
 method takes a `context.Context` (cancellation propagates to the native
 job) and accepts `cavs.WithProgress(fn)` to stream `ProgressEvent`s.
 
@@ -91,3 +113,7 @@ jobs:
         with: { go-version: stable }
       - run: make -C sdks/go test
 ```
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).

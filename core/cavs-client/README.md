@@ -3,6 +3,14 @@
 The `cavs-client` binary fetches an asset from a `cavs-server`, downloading only
 the chunks it doesn't already have, and reconstructs the original files.
 
+## Install
+
+```sh
+cargo install cavs-client   # installs the `cavs-client` binary; Rust 1.89+
+```
+
+Prebuilt binaries: [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest).
+
 ## How it works
 
 It keeps a **persistent content-addressable cache** on disk. On fetch it
@@ -61,6 +69,9 @@ cavs-client play <url> movie --cache ./cache
 # Resume interrupted fetches (v0.5.0; fetch also resumes by default)
 cavs-client resume --cache ./cache
 
+# Install or update from a static export (`cavs store export --static-plans`), no server
+cavs-client fetch-static https://cdn.example.com/dist game_v2 -o ./install --cache ./cache --connections 8
+
 # Cache maintenance (v0.5.0)
 cavs-client cache verify --cache ./cache                  # quarantine rot
 cavs-client cache repair <url> game_v2 --cache ./cache    # re-fetch missing
@@ -75,5 +86,11 @@ cavs-client cache gc --cache ./cache --max-size 10GiB     # LRU eviction
 - `--ca <pem>` — trust a specific certificate (e.g. a self-signed dev cert).
 - `--stats-json <path>` — write exact fetch statistics (inline bytes, refs, …).
 - `--no-resume` — start clean instead of resuming an interrupted fetch.
+- `--connections <n>` — concurrent requests: range requests for `fetch-static`; for `fetch`, 0
+  (default) keeps the session path, more fetches chunks by hash in parallel.
 
 Run `cavs-client --help` for all options.
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).

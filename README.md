@@ -6,14 +6,14 @@
 **Latest versions** — each product releases on its own independent version train (badges track the latest published release automatically):
 
 [![core + CLI on crates.io](https://img.shields.io/crates/v/cavs-cli?label=core%20%2B%20cli&color=1f6feb)](https://crates.io/crates/cavs-cli)
-[![SDK on npm](https://img.shields.io/npm/v/%40bitlakelab%2Fcavs-sdk?label=sdk%20%C2%B7%20npm)](https://www.npmjs.com/package/@bitlakelab/cav-core)
+[![SDK on npm](https://img.shields.io/npm/v/%40bitlakelab%2Fcav-core?label=sdk%20%C2%B7%20npm)](https://www.npmjs.com/package/@bitlakelab/cav-core)
 [![SDK on Maven Central](https://img.shields.io/maven-central/v/com.bitlakelab/cav-core?label=sdk%20%C2%B7%20maven)](https://central.sonatype.com/artifact/com.bitlakelab/cav-core)
 [![Godot plugin](https://img.shields.io/github/v/release/Bit-Lake-Lab/cavs?filter=plugins-*&label=godot%20plugin&color=2ea043)](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins)
 [![Desktop app](https://img.shields.io/github/v/release/Bit-Lake-Lab/cavs?filter=desktop-*&label=desktop&color=2ea043)](https://github.com/Bit-Lake-Lab/cavs/releases?q=desktop)
 
 **Website:** [bitlakelab.com/cavs](https://bitlakelab.com/cavs) — benchmarks, the Try CAVS guide, the products and the changelog.
 
-**Get it** — **Core / CLI:** `cargo install cavs-cli` · **SDKs:** [npm](https://www.npmjs.com/package/@bitlakelab/cav-core) · [Maven Central](https://central.sonatype.com/artifact/com.bitlakelab/cav-core) · [pkg.go.dev](https://pkg.go.dev/github.com/Bit-Lake-Lab/cavs/sdks/go/v2) · **Godot plugin:** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins) · **Desktop (Windows / macOS / Linux):** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=desktop)
+**Get it** — **Core / CLI:** `cargo install cavs-cli cavs-server cavs-client` (Rust 1.89+) or [prebuilt binaries](https://github.com/Bit-Lake-Lab/cavs/releases/latest) for Linux x64/arm64 (glibc 2.39+), macOS x64/arm64 and Windows x64 · **SDKs:** [npm](https://www.npmjs.com/package/@bitlakelab/cav-core) · [Maven Central](https://central.sonatype.com/artifact/com.bitlakelab/cav-core) · [pkg.go.dev](https://pkg.go.dev/github.com/Bit-Lake-Lab/cavs/sdks/go/v2) · **Engine plugins (Godot, Unity, Unreal):** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins) · **Desktop (Windows / macOS / Linux):** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=desktop)
 
 The core and the SDKs share a version (the SDKs bind the core through a C ABI); the engine plugins and the desktop app version independently. See [RELEASING.md](docs/RELEASING.md) for how the release trains work.
 
@@ -191,7 +191,7 @@ the paper, [`docs/PAPER.md`](docs/PAPER.md).
 
 ### Prerequisites
 
-- **Rust** (stable) — install via [rustup](https://rustup.rs). No other
+- **Rust 1.89 or newer** (the workspace `rust-version`) — install via [rustup](https://rustup.rs). No other
   dependency is needed for the generic file/build (`--raw`) path.
 - **ffmpeg** on `PATH` — only for the optional video packaging mode.
 - **Godot 4** — only if you use the Godot plugin.
@@ -545,7 +545,7 @@ All three expose the same operations — `analyze`, `preview`,
 `estimateSavings` and (v1.4.0) `fetchStatic` — with a consistent error model.
 
 ```go
-// Go — github.com/Bit-Lake-Lab/cavs/sdks/go/v2
+// Go — import "github.com/Bit-Lake-Lab/cavs/sdks/go/v2/cavs"
 client, _ := cavs.New()
 defer client.Close()
 preview, _ := client.Preview(ctx, cavs.PreviewRequest{OldPath: "Build_v1", NewPath: "Build_v2"})
@@ -562,6 +562,8 @@ CavsClient.create().use { cavs ->
 
 ```ts
 // Node/TypeScript — @bitlakelab/cav-core
+import { CavsClient } from "@bitlakelab/cav-core";
+
 const cavs = new CavsClient();
 const preview = await cavs.preview({ oldPath: "Build_v1", newPath: "Build_v2" });
 console.log(preview.recommendedRoute);

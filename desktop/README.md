@@ -5,6 +5,13 @@ Tauri (Rust backend) + React (frontend). The backend calls the same CAVS Rust
 core (`cavs-sdk-core`) used by the CLI and SDKs; no CAVS logic is duplicated in
 TypeScript.
 
+## Download
+
+[Desktop releases](https://github.com/Bit-Lake-Lab/cavs/releases?q=desktop): macOS (`.dmg`, Apple
+silicon and Intel), Windows x64 (`-setup.exe` installer or `.msi`) and Linux x64 (`.AppImage`,
+`.deb`). The builds are not code-signed: on macOS, right-click the app and choose **Open** the
+first time; on Windows, SmartScreen asks you to confirm.
+
 ## Highlights
 
 - **Multi-language** — Spanish and English, switchable at any time. Every
@@ -27,9 +34,13 @@ TypeScript.
   project's own output folder, per section and operation:
   `<project output folder>/{section}/{operation_id}/`.
 - **Local test server, external-tool detection, CLI transparency, reports,
-  recommendations and more** — see the feature spec.
+  recommendations and more**.
 
 ## Develop
+
+Requires Rust 1.97+ (`src-tauri` `rust-version`), Node.js 20.19+ or 22.12+ (Vite 8) and the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (on Linux:
+`libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev`).
 
 ```bash
 cd desktop
@@ -76,3 +87,7 @@ desktop/
     src/storage.rs     app-data / artifact layout
     src/server.rs      local dev HTTP server
 ```
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).

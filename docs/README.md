@@ -1,5 +1,8 @@
 # Documentation
 
+New here? Start with [TRY_CAVS.md](TRY_CAVS.md); for programmatic use, see [SDKS.md](SDKS.md).
+Website: [bitlakelab.com/cavs](https://bitlakelab.com/cavs).
+
 - [FORMAT.md](FORMAT.md) — the `.cavs` binary format, byte for byte, plus the
   global store layout and the content-signature scheme.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — how the system fits together: crates,
@@ -104,6 +107,10 @@
 - [SDK_NATIVE_ABI.md](SDK_NATIVE_ABI.md) — v1.2.0: the stable C ABI behind
   the SDKs — every `cavs_sdk.h` function, memory ownership, the progress
   callback and threading model, and ABI/schema versioning.
+- [SERVERLESS_DELIVERY.md](SERVERLESS_DELIVERY.md) — v1.4.0: delivering updates with no running
+  `cavs-server`, from a static export on S3, R2, a CDN or a folder.
+- [EMBEDDABLE_FETCH.md](EMBEDDABLE_FETCH.md) — v1.4.0: `cavs-fetch`, the serverless install and
+  update path as a library.
 - [GIT_LFS.md](GIT_LFS.md) — v1.5.0: `cavs-lfs-agent` — CAVS as a Git LFS
   standalone custom transfer agent: chunk-level dedup for LFS objects,
   directory/CDN remotes, setup and troubleshooting.

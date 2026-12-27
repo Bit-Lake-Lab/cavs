@@ -3,6 +3,22 @@
 Kotlin/JVM bindings for CAVS. The SDK loads the same compiled Rust core the
 CAVS CLI uses through a stable C ABI — it does not shell out to the CLI.
 
+Docs: [bitlakelab.com/cavs/sdk-kotlin](https://bitlakelab.com/cavs/sdk-kotlin).
+
+## Install (Maven Central)
+
+```kotlin
+implementation("com.bitlakelab:cav-core:2.2.0")
+```
+
+```xml
+<dependency>
+  <groupId>com.bitlakelab</groupId>
+  <artifactId>cav-core</artifactId>
+  <version>2.2.0</version>
+</dependency>
+```
+
 ## Requirements
 
 - **Java 22+** (the native bridge uses the Foreign Function & Memory API,
@@ -14,9 +30,10 @@ backend can slot in without changing `CavsClient`.
 
 ## Native library
 
-Released artifacts bundle the platform library under
-`src/main/resources/native/<os>-<arch>/`. For local development, build it
-from the Rust workspace and point the loader at it:
+The published jar bundles the native library for linux-x86_64, linux-aarch64 (glibc 2.38+),
+macos-x86_64, macos-aarch64 and windows-x86_64 (under `native/<os>-<arch>/`) and extracts it at
+run time. `CAVS_SDK_LIBRARY` is needed only for local builds or other platforms. For local
+development, build it from the Rust workspace (Rust 1.89+) and point the loader at it:
 
 ```sh
 cargo build --release -p cavs-ffi          # from the repo root
@@ -48,10 +65,11 @@ java --enable-native-access=ALL-UNNAMED -jar app.jar
 ## API
 
 `CavsClient` (an `AutoCloseable`) exposes `analyze`, `packDirectory`,
-`preview`, `createPlan`, `applyPlan`, `verifyInstall`, `benchmark` and
-`estimateSavings`. Each operation takes a typed request and an optional
-`(ProgressEvent) -> Unit` progress lambda; `previewAsync`, `createPlanAsync`
-and `applyPlanAsync` return `CompletableFuture`. Failures throw
+`preview`, `createPlan`, `applyPlan`, `verifyInstall`, `benchmark`,
+`estimateSavings` and `fetchStatic`. Each operation takes a typed request, and all but
+`verifyInstall` and `estimateSavings` take an optional `(ProgressEvent) -> Unit` progress lambda;
+`previewAsync`, `createPlanAsync`, `applyPlanAsync` and `fetchStaticAsync` return
+`CompletableFuture`. Failures throw
 `CavsException` carrying a `CavsErrorCode`.
 
 Requests and responses are Kotlin `data class`es serialized with
@@ -86,3 +104,7 @@ mvn -B verify
 
 Both wire `--enable-native-access=ALL-UNNAMED` and pass `CAVS_SDK_LIBRARY`
 through to the test JVM.
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/Bit-Lake-Lab/cavs/blob/main/LICENSE).
