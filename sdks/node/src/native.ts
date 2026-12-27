@@ -25,8 +25,10 @@ function osArch(): string {
   return `${os}-${arch}`;
 }
 
-/** Resolve the native library: CAVS_SDK_LIBRARY, then the per-platform
- *  package, then the local `native/` staging dir. */
+/** Resolve the native library: CAVS_SDK_LIBRARY, then a local build staged
+ *  by `npm run native`, then the per-platform package. The published package
+ *  ships no library of its own, so installs always reach the platform
+ *  package; in a checkout the library just built wins over one from npm. */
 function resolveLibraryPath(): string {
   const override = process.env.CAVS_SDK_LIBRARY;
   if (override && override.length > 0) {
@@ -34,11 +36,11 @@ function resolveLibraryPath(): string {
   }
   const name = libraryFileName();
   const candidates = [
-    // Published per-platform package: @orelvis15/cavs-sdk-<os>-<arch>.
-    ...platformPackageCandidates(name),
     // Local dev staging (npm run native).
     path.join(__dirname, "..", "native", name),
     path.join(__dirname, "..", "..", "native", name),
+    // Published per-platform package: @orelvis15/cavs-sdk-<os>-<arch>.
+    ...platformPackageCandidates(name),
   ].filter((p): p is string => !!p);
   for (const c of candidates) {
     if (fs.existsSync(c)) {
