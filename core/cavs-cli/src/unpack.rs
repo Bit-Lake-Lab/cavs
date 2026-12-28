@@ -84,16 +84,16 @@ pub fn unpack(input: &Path, output: &Path, combined_mp4: bool) -> Result<Vec<Pat
                     .into_iter()
                     .cloned()
                     .collect();
-                let mut bytes = Vec::new();
+                let mut file = fs::File::create(&path)?;
+                let mut written = 0u64;
                 for seg in &segs {
-                    bytes.extend_from_slice(&r.segment_bytes(seg)?);
+                    written += r.write_segment(seg, &mut file)?;
                 }
-                fs::write(&path, &bytes)?;
                 eprintln!(
                     "[unpack] data track {} -> {} ({} bytes)",
                     track.track_id,
                     path.display(),
-                    bytes.len()
+                    written
                 );
                 if track.codec == "raw" {
                     primaries.push(path);

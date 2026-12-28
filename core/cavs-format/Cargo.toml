@@ -11,7 +11,7 @@ keywords = ["cavs", "format", "dedup", "packaging", "encoding"]
 categories = ["encoding", "compression"]
 
 [dependencies]
-cavs-hash = { workspace = true }
+cavs-hash = { workspace = true, features = ["parallel"] }
 cavs-store = { workspace = true }
 zstd = { workspace = true }
 rayon = { workspace = true }

@@ -178,6 +178,26 @@ fn write_bootstrap(output: &Path, name: &str, data: &[u8], w: &mut Writer) -> Re
     Ok(())
 }
 
+/// The SHA-256 of `data` in hex, and what `work` returned. For a large input
+/// the digest runs on its own thread while `work` runs on this one.
+pub(crate) fn with_sha256<T>(data: &[u8], work: impl FnOnce() -> T) -> (String, T) {
+    use sha2::{Digest, Sha256};
+    let hex = || -> String {
+        Sha256::digest(data)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    if data.len() < 1 << 20 {
+        return (hex(), work());
+    }
+    std::thread::scope(|s| {
+        let digest = s.spawn(hex);
+        let out = work();
+        (digest.join().expect("hashing does not panic"), out)
+    })
+}
+
 /// Add `data` as chunks and return the chunk indices. Hash + compression
 /// run on all cores; the output file is byte-identical to the serial path.
 fn add_chunked(w: &mut Writer, data: &[u8], mode: ChunkMode) -> Result<Vec<u32>> {
@@ -352,12 +372,7 @@ pub fn pack_raw(inputs: &[PathBuf], output: &Path, opts: &PackOptions) -> Result
         // Per-file SHA-256 in meta: lets thin clients (e.g. the Godot
         // GDScript runtime, which has no BLAKE3) verify reconstruction
         // end-to-end with their built-in hasher.
-        {
-            use sha2::{Digest, Sha256};
-            let digest = Sha256::digest(&data);
-            let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-            w.set_meta(&format!("sha256:{name}"), &hex);
-        }
+        // Computed beside the chunking: it cannot be split across cores.
         let (mode, profile_label, kind_label) = resolve_raw_mode(input, &data, opts)?;
         if let Some(label) = profile_label {
             w.set_meta(&format!("profile:{name}"), label);
@@ -389,7 +404,9 @@ pub fn pack_raw(inputs: &[PathBuf], output: &Path, opts: &PackOptions) -> Result
                 plan.ops.len(),
             );
         }
-        let chunks = add_chunked(&mut w, &data, mode)?;
+        let (digest, chunks) = with_sha256(&data, || add_chunked(&mut w, &data, mode));
+        let chunks = chunks?;
+        w.set_meta(&format!("sha256:{name}"), &digest);
         let track_id = i as u32 + 1;
         w.add_track(TrackRecord {
             track_id,

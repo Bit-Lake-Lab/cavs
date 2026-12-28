@@ -102,10 +102,80 @@ pub fn split(input: &[u8], mode: ChunkMode) -> Vec<Range<usize>> {
                 2 => fastcdc::v2020::Normalization::Level2,
                 _ => fastcdc::v2020::Normalization::Level3,
             };
-            let chunker = fastcdc::v2020::FastCDC::with_level(input, min, avg, max, level);
-            chunker.map(|c| c.offset..c.offset + c.length).collect()
+            let cuts_from = |start: usize| {
+                fastcdc::v2020::FastCDC::with_level(&input[start..], min, avg, max, level)
+                    .map(move |c| start + c.offset..start + c.offset + c.length)
+            };
+            if input.len() < PARALLEL_MIN_SEGMENTS * PARALLEL_SEGMENT.max(4 * max) {
+                return cuts_from(0).collect();
+            }
+            split_parallel(input.len(), PARALLEL_SEGMENT.max(4 * max), cuts_from)
         }
     }
+}
+
+/// Bytes one task of a parallel CDC split covers. Small enough that the
+/// tasks balance across cores, large against the chunks re-cut where two
+/// segments meet.
+const PARALLEL_SEGMENT: usize = 4 << 20;
+/// Inputs shorter than this many segments are split on the calling thread.
+const PARALLEL_MIN_SEGMENTS: usize = 3;
+
+/// Cut `len` bytes on every core, at exactly the boundaries one pass from
+/// byte 0 produces.
+///
+/// FastCDC finds a chunk's end from the chunk's start alone: it carries
+/// nothing over from the chunk before. So two passes that ever cut at the
+/// same byte agree from there on. Each segment is cut from its own first
+/// byte, which is usually not a real boundary; the real sequence is then
+/// followed from byte 0, one chunk at a time, only until it lands on a cut
+/// the segment also made, and the rest of the segment is taken as it is.
+/// A segment the sequence never lands on is simply cut serially, so the
+/// result does not depend on the passes meeting, only the speed does.
+fn split_parallel<I: Iterator<Item = Range<usize>>>(
+    len: usize,
+    segment: usize,
+    cuts_from: impl Fn(usize) -> I + Sync,
+) -> Vec<Range<usize>> {
+    use rayon::prelude::*;
+    // Each segment's cuts, up to the first at or past its end.
+    let guesses: Vec<Vec<usize>> = (0..len.div_ceil(segment))
+        .into_par_iter()
+        .map(|i| {
+            let start = i * segment;
+            let end = (start + segment).min(len);
+            let mut cuts = vec![start];
+            for r in cuts_from(start) {
+                cuts.push(r.end);
+                if r.end >= end {
+                    break;
+                }
+            }
+            cuts
+        })
+        .collect();
+
+    let mut out = Vec::with_capacity(guesses.iter().map(Vec::len).sum());
+    let mut pos = 0;
+    while pos < len {
+        let cuts = &guesses[pos / segment];
+        match cuts.binary_search(&pos) {
+            // Never the last cut: that one is at or past the segment's end,
+            // and `pos` is inside it.
+            Ok(k) if k + 1 < cuts.len() => {
+                out.extend(cuts[k..].windows(2).map(|w| w[0]..w[1]));
+                pos = cuts[cuts.len() - 1];
+            }
+            _ => {
+                let Some(r) = cuts_from(pos).next() else {
+                    break;
+                };
+                pos = r.end;
+                out.push(r);
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -181,6 +251,71 @@ mod tests {
             .filter(|r| set_a.contains(&h(r, &shifted)))
             .count();
         assert!(hits > 0, "CDC should recover shared chunks after a shift");
+    }
+
+    /// A parallel split is the serial one, cut for cut, whatever the content:
+    /// noise, text that repeats, runs with no boundary at all (every chunk at
+    /// `max`), and lengths around a segment's edge.
+    #[test]
+    fn parallel_split_makes_the_serial_cuts() {
+        let noise = |len: usize, mut s: u64| -> Vec<u8> {
+            (0..len)
+                .map(|_| {
+                    s ^= s << 13;
+                    s ^= s >> 7;
+                    s ^= s << 17;
+                    (s >> 24) as u8
+                })
+                .collect()
+        };
+        let seg = PARALLEL_SEGMENT;
+        let mut mixed = noise(5 * seg + 12_345, 7);
+        mixed[seg / 2..2 * seg + 77].fill(0);
+        for (i, b) in mixed[3 * seg..4 * seg].iter_mut().enumerate() {
+            *b = b"a line that repeats\n"[i % 20];
+        }
+        let inputs = [
+            mixed,
+            vec![0u8; 4 * seg + 1],
+            noise(3 * seg, 3),
+            noise(3 * seg - 1, 3),
+            noise(6 * seg + 1, 11),
+        ];
+        for (min, avg, max, norm, level) in [
+            (4, 16, 64, NORM_TIGHT, fastcdc::v2020::Normalization::Level3),
+            (
+                16,
+                64,
+                256,
+                NORM_DEFAULT,
+                fastcdc::v2020::Normalization::Level1,
+            ),
+            (
+                64,
+                256,
+                1024,
+                NORM_DEFAULT,
+                fastcdc::v2020::Normalization::Level1,
+            ),
+        ] {
+            let (min, avg, max) = (min << 10, avg << 10, max << 10);
+            for data in &inputs {
+                let serial: Vec<Range<usize>> =
+                    fastcdc::v2020::FastCDC::with_level(data, min, avg, max, level)
+                        .map(|c| c.offset..c.offset + c.length)
+                        .collect();
+                let got = split(
+                    data,
+                    ChunkMode::Cdc {
+                        min,
+                        avg,
+                        max,
+                        norm,
+                    },
+                );
+                assert_eq!(got, serial, "avg {avg}, {} bytes", data.len());
+            }
+        }
     }
 
     /// Compatibility pin: `norm: NORM_DEFAULT` must keep producing the exact

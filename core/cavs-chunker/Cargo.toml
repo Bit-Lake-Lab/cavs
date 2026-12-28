@@ -12,3 +12,4 @@ categories = ["compression", "algorithms"]
 
 [dependencies]
 fastcdc = { workspace = true }
+rayon = { workspace = true }
