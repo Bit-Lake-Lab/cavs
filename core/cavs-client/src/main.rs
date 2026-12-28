@@ -265,20 +265,12 @@ fn main() -> Result<()> {
             pubkey,
         } => {
             let agent = build_agent(ca.as_deref())?;
-            let source = serverless::StaticSource::parse(&base, agent);
-            let cache = ChunkCache::open(&cache)?;
+            let source = cavs_fetch::StaticSource::with_agent(&base, agent);
             let pk_hex = match &pubkey {
                 Some(pk) => Some(load_pubkey(pk)?),
                 None => None,
             };
-            serverless::fetch_static(
-                &source,
-                &asset,
-                &output,
-                &cache,
-                connections,
-                pk_hex.as_deref(),
-            )?;
+            serverless::fetch_static(&source, &asset, &output, &cache, connections, pk_hex)?;
             Ok(())
         }
         Command::Resume {

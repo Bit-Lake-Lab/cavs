@@ -13,11 +13,13 @@ categories = ["network-programming", "caching"]
 [dependencies]
 cavs-hash = { workspace = true }
 cavs-proto = { workspace = true }
+cavs-store = { workspace = true }
 anyhow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 ureq = { workspace = true }
 rustls = { workspace = true }
+rayon = { workspace = true }
 zstd = { workspace = true }
 sha2 = { workspace = true }
 ed25519-dalek = { workspace = true }

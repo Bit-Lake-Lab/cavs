@@ -7,7 +7,7 @@
 
 use crate::{Reader, SignatureStatus, SEGMENT_FLAG_RANDOM_ACCESS};
 use cavs_hash::to_hex;
-use cavs_store::{AssetRecord, GlobalStore, StoreSegment, StoreTrack};
+use cavs_store::{AssetRecord, GlobalStore, NewChunk, StoreSegment, StoreTrack};
 
 /// Counters from one [`ingest_into_store`] call.
 #[derive(Debug, Clone, Copy, Default)]
@@ -18,6 +18,8 @@ pub struct IngestStats {
     pub new_chunks: u64,
     /// Stored (possibly compressed) bytes written for the new chunks.
     pub new_bytes: u64,
+    /// New chunks stored as a delta against one the store already had.
+    pub delta_chunks: u64,
 }
 
 /// Ingest an open `.cavs` [`Reader`] into `store` under `asset_name`,
@@ -39,18 +41,33 @@ pub fn ingest_into_store(
 
     let chunks = reader.chunks().to_vec();
 
-    // Store every unique chunk (in stored/compressed form) into the CAS.
+    // Store every unique chunk into the CAS, as a delta where that pays.
     let mut stats = IngestStats {
         chunks: chunks.len() as u64,
         ..IngestStats::default()
     };
-    for i in 0..chunks.len() as u32 {
-        let (stored, flags, len_raw) = reader.read_chunk_stored(i)?;
-        let hash = chunks[i as usize].hash;
-        if store.put_chunk(&hash, &stored, flags, len_raw)? {
-            stats.new_chunks += 1;
-            stats.new_bytes += stored.len() as u64;
+    let mut next = 0;
+    while next < chunks.len() {
+        let mut batch = Vec::new();
+        let mut bytes = 0u64;
+        while next < chunks.len() && bytes < crate::reader::READ_BATCH_BYTES {
+            let hash = chunks[next].hash;
+            if !store.has_chunk(&hash) {
+                let (stored, flags, len_raw) = reader.read_chunk_stored(next as u32)?;
+                bytes += len_raw as u64;
+                batch.push(NewChunk {
+                    hash,
+                    stored,
+                    flags,
+                    len_raw,
+                });
+            }
+            next += 1;
         }
+        let put = store.put_chunks(batch)?;
+        stats.new_chunks += put.new_chunks;
+        stats.new_bytes += put.new_bytes;
+        stats.delta_chunks += put.delta_chunks;
     }
 
     let hex = |idx: u32| to_hex(&chunks[idx as usize].hash);

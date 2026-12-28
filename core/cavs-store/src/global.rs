@@ -35,7 +35,9 @@
 //! ```
 //! Chunks are stored in their *stored* (possibly compressed) form so the
 //! server can stream them to clients with zero recompression, exactly like
-//! the `.cavs` DATA section.
+//! the `.cavs` DATA section. A chunk that resembles one already stored may be
+//! kept as a delta against it (see [`crate::delta`]); the server rebuilds
+//! those, and a static export publishes them with their bases.
 //!
 //! The **layout** is fixed at store creation: `loose` (one object per
 //! chunk — the pre-0.4.0 behavior, still fully supported) or `packfiles`
@@ -43,10 +45,13 @@
 //! range — see [`crate::packfile`]). A store never mixes semantics: the
 //! ledger records where each chunk lives, and reads follow the record.
 
+use crate::delta::{self, DeltaHeader, FLAG_BG4, FLAG_DELTA, FLAG_ZSTD};
 use crate::packfile::{self, PackWriter, PREFERRED_PACK_SIZE};
 use crate::segindex;
+use crate::similar::{self, SimilarIndex};
 use crate::sync::{sync_file, SyncMode};
 use cavs_hash::{from_hex, to_hex, ChunkHash};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -67,6 +72,8 @@ pub enum StoreError {
     BadAssetName(String),
     #[error("corrupt packfile: {0}")]
     PackCorrupt(String),
+    #[error("corrupt delta chunk: {0}")]
+    DeltaCorrupt(String),
     #[error("corrupt index: {0}")]
     IndexCorrupt(String),
     #[error("store uses layout {store:?}, requested {requested:?}")]
@@ -110,6 +117,26 @@ pub struct ChunkInfo {
     /// Offset into the pack's data region, when `pack` is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack_offset: Option<u64>,
+}
+
+/// A chunk to store, in a standalone form: see [`GlobalStore::put_chunks`].
+#[derive(Debug, Clone)]
+pub struct NewChunk {
+    pub hash: ChunkHash,
+    pub stored: Vec<u8>,
+    pub flags: u32,
+    pub len_raw: u32,
+}
+
+/// What a [`GlobalStore::put_chunks`] wrote.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PutStats {
+    /// Chunks the store did not have.
+    pub new_chunks: u64,
+    /// Bytes written for them.
+    pub new_bytes: u64,
+    /// Of those, the ones stored as a delta.
+    pub delta_chunks: u64,
 }
 
 /// Where a chunk physically lives, for manifest location hints.
@@ -310,6 +337,8 @@ pub struct StoreStats {
     /// Bytes that would be stored if every asset kept its own copy.
     pub logical_stored_bytes: u64,
     pub zero_ref_chunks: u64,
+    /// Chunks stored as a delta against another.
+    pub delta_chunks: u64,
     pub layout: StoreLayout,
     /// Packfile layout only: pack files on disk and their total size.
     pub pack_count: u64,
@@ -335,7 +364,15 @@ pub struct GlobalStore {
     /// lookups go through the mmapped segments + overlay instead of RAM.
     seg: Option<SegState>,
     open_pack: Option<PackWriter>,
+    /// Where each chunk of `open_pack` starts, until the ledger knows.
+    open_offsets: HashMap<ChunkHash, u64>,
     preferred_pack_size: u64,
+    /// See [`Self::set_delta_max_chain`].
+    delta_max_chain: u8,
+    /// The resemblance index, read at the first write that needs it.
+    similar: Option<SimilarIndex>,
+    /// Base and depth of the delta chunks this handle has met.
+    bases: HashMap<ChunkHash, (ChunkHash, u8)>,
     /// `Some` while a publish batch is open (see
     /// [`Self::begin_publish_batch`]): asset records queued for the commit.
     batch: Option<Vec<AssetRecord>>,
@@ -443,6 +480,7 @@ impl GlobalStore {
         if self.seg.is_some() {
             return self.reload();
         }
+        self.bases.clear();
         let bin_path = self.root.join("index.bin");
         if snapshot_identity(&bin_path) != self.snapshot_id {
             return self.reload();
@@ -526,7 +564,11 @@ impl GlobalStore {
                     overlay: BTreeMap::new(),
                 }),
                 open_pack: None,
+                open_offsets: HashMap::new(),
                 preferred_pack_size: PREFERRED_PACK_SIZE,
+                delta_max_chain: delta::DEFAULT_MAX_CHAIN,
+                similar: None,
+                bases: HashMap::new(),
                 batch: None,
                 dirty_chunks: BTreeSet::new(),
                 dirty_assets: BTreeSet::new(),
@@ -645,7 +687,11 @@ impl GlobalStore {
             index,
             seg: None,
             open_pack: None,
+            open_offsets: HashMap::new(),
             preferred_pack_size: PREFERRED_PACK_SIZE,
+            delta_max_chain: delta::DEFAULT_MAX_CHAIN,
+            similar: None,
+            bases: HashMap::new(),
             batch: None,
             dirty_chunks: BTreeSet::new(),
             dirty_assets: BTreeSet::new(),
@@ -956,6 +1002,8 @@ impl GlobalStore {
             }
             outcome.chunks_moved += chunks.len() as u64;
             outcome.packs_written += finished.len() as u64;
+
+            self.bases.clear();
 
             // Repoint every moved chunk at its new pack, then persist the
             // ledger before touching the old packs.
@@ -1275,6 +1323,10 @@ impl GlobalStore {
         if self.chunk_contains(&hex) {
             return Ok(false);
         }
+        if flags & FLAG_DELTA != 0 {
+            let header = DeltaHeader::parse(stored)?;
+            self.bases.insert(*hash, (header.base, header.depth));
+        }
         let entry = ChunkInfo {
             len_raw,
             len_stored: stored.len() as u32,
@@ -1298,7 +1350,8 @@ impl GlobalStore {
                     self.open_pack = Some(PackWriter::create(&self.packs_dir())?);
                 }
                 let writer = self.open_pack.as_mut().unwrap();
-                writer.append(*hash, stored, len_raw, flags)?;
+                let offset = writer.append(*hash, stored, len_raw, flags)?;
+                self.open_offsets.insert(*hash, offset);
                 let full = writer.data_len() >= self.preferred_pack_size;
                 // Ledger entry first (location unresolved), so the flush
                 // below — and any later one — fills in pack/offset.
@@ -1317,6 +1370,7 @@ impl GlobalStore {
         let Some(writer) = self.open_pack.take() else {
             return Ok(());
         };
+        self.open_offsets.clear();
         if writer.is_empty() {
             writer.abort();
             return Ok(());
@@ -1349,7 +1403,9 @@ impl GlobalStore {
         Ok(())
     }
 
-    /// Read a chunk in its stored form: (stored bytes, flags, len_raw).
+    /// Read a chunk in its stored form: (stored bytes, flags, len_raw). One
+    /// with [`FLAG_DELTA`] needs its base to be decoded; use
+    /// [`Self::read_chunk_standalone`] for bytes that leave the store.
     pub fn read_chunk_stored(&self, hash: &ChunkHash) -> Result<(Vec<u8>, u32, u32)> {
         let hex = to_hex(hash);
         let info = self
@@ -1361,16 +1417,246 @@ impl GlobalStore {
                 offset,
                 info.len_stored as u64,
             )?,
-            _ => std::fs::read(self.chunk_path(&hex))
-                .map_err(|_| StoreError::MissingChunk(hex.clone()))?,
+            _ => match (&self.open_pack, self.open_offsets.get(hash)) {
+                (Some(pack), Some(&offset)) => pack.read(offset, info.len_stored as u64)?,
+                _ => std::fs::read(self.chunk_path(&hex))
+                    .map_err(|_| StoreError::MissingChunk(hex.clone()))?,
+            },
         };
         Ok((bytes, info.flags, info.len_raw))
     }
 
+    /// How many deltas a reader decodes at most to rebuild a chunk this
+    /// handle writes; 0 stores every chunk standalone. Longer chains save
+    /// more and cost more to read. Defaults to
+    /// [`delta::DEFAULT_MAX_CHAIN`]. Only [`Self::put_chunks`] makes deltas;
+    /// a chunk already stored keeps its form.
+    pub fn set_delta_max_chain(&mut self, max_chain: u8) {
+        self.delta_max_chain = max_chain;
+    }
+
+    /// Store chunks given in a standalone form, as a delta where the store
+    /// has a chunk that resembles the new one and the delta is at most half
+    /// its size: a reader without the base downloads both, so a delta that
+    /// saves little would cost it more than the chunk alone.
+    ///
+    /// Unlike [`Self::put_chunk`] this decodes the chunks, and refuses one
+    /// that does not match its hash. Chunks of one call are not candidates
+    /// for each other.
+    pub fn put_chunks(&mut self, chunks: Vec<NewChunk>) -> Result<PutStats> {
+        let mut stats = PutStats::default();
+        let mut queued: HashSet<ChunkHash> = HashSet::new();
+        let new: Vec<NewChunk> = chunks
+            .into_iter()
+            .filter(|c| !self.has_chunk(&c.hash) && queued.insert(c.hash))
+            .collect();
+        let known = FLAG_ZSTD | FLAG_BG4;
+        let deltas = self.delta_max_chain > 0 && new.iter().all(|c| c.flags & !known == 0);
+        let mut encoded: Vec<Option<Vec<u8>>> = vec![None; new.len()];
+        let mut sketches: Vec<(ChunkHash, [u64; 3])> = Vec::new();
+        if deltas && !new.is_empty() {
+            if let Some(pack) = &mut self.open_pack {
+                pack.flush_buffer()?;
+            }
+            let decoded: Vec<(Vec<u8>, Option<[u64; 3]>)> = new
+                .par_iter()
+                .map(|c| {
+                    let raw = delta::decode_standalone(c.stored.clone(), c.flags, c.len_raw)?;
+                    if raw.len() != c.len_raw as usize || cavs_hash::hash_chunk(&raw) != c.hash {
+                        return Err(StoreError::BadHash(to_hex(&c.hash)));
+                    }
+                    let sketch = similar::super_features(&raw);
+                    Ok((raw, sketch))
+                })
+                .collect::<Result<_>>()?;
+            let root = &self.root;
+            let index = self.similar.get_or_insert_with(|| SimilarIndex::load(root));
+            let candidates: Vec<Option<ChunkHash>> = new
+                .iter()
+                .zip(&decoded)
+                .map(|(c, (_, sketch))| index.most_similar(sketch.as_ref()?, &c.hash))
+                .collect();
+            let store = &*self;
+            encoded = new
+                .par_iter()
+                .zip(&decoded)
+                .zip(candidates)
+                .map(|((c, (raw, _)), base)| store.try_delta(raw, c.stored.len(), base?))
+                .collect();
+            for (c, (_, sketch)) in new.iter().zip(decoded) {
+                sketches.extend(sketch.map(|sf| (c.hash, sf)));
+            }
+        }
+        for (c, delta) in new.iter().zip(encoded) {
+            let (stored, flags) = match &delta {
+                Some(d) => (d.as_slice(), c.flags | FLAG_DELTA),
+                None => (c.stored.as_slice(), c.flags),
+            };
+            self.put_chunk(&c.hash, stored, flags, c.len_raw)?;
+            stats.new_chunks += 1;
+            stats.new_bytes += stored.len() as u64;
+            stats.delta_chunks += delta.is_some() as u64;
+        }
+        if let Some(index) = &mut self.similar {
+            for (hash, sf) in sketches {
+                index.add(hash, sf);
+            }
+        }
+        Ok(stats)
+    }
+
+    /// `raw` as a delta against `base`, when that is worth it. Any failure is
+    /// `None`: a delta is only ever an optimisation.
+    fn try_delta(&self, raw: &[u8], standalone_len: usize, base: ChunkHash) -> Option<Vec<u8>> {
+        let depth = match self.chunk_base(&base).ok()? {
+            Some((_, depth)) => depth,
+            None => 0,
+        };
+        if depth >= self.delta_max_chain {
+            return None;
+        }
+        let header = DeltaHeader {
+            base,
+            depth: depth + 1,
+            standalone_len: standalone_len as u32,
+        };
+        let base_raw = self.read_chunk_raw(&base).ok()?;
+        let delta = delta::encode_delta(raw, &base_raw, header, delta::DELTA_LEVEL).ok()?;
+        (delta.len() <= standalone_len / 2).then_some(delta)
+    }
+
+    /// The chunk a delta chunk is coded against and the delta's depth, or
+    /// `None` for a standalone one.
+    pub fn chunk_base(&self, hash: &ChunkHash) -> Result<Option<(ChunkHash, u8)>> {
+        if let Some(known) = self.bases.get(hash) {
+            return Ok(Some(*known));
+        }
+        match self.chunk_info(hash) {
+            Some(info) if info.flags & FLAG_DELTA != 0 => {
+                let header = self.delta_header(hash, &info)?;
+                Ok(Some((header.base, header.depth)))
+            }
+            Some(_) => Ok(None),
+            None => Err(StoreError::MissingChunk(to_hex(hash))),
+        }
+    }
+
+    fn delta_header(&self, hash: &ChunkHash, info: &ChunkInfo) -> Result<DeltaHeader> {
+        if let (Some(pack), Some(offset)) = (&info.pack, info.pack_offset) {
+            let len = (info.len_stored as u64).min(DeltaHeader::LEN as u64);
+            let path = packfile::pack_path(&self.packs_dir(), pack);
+            return DeltaHeader::parse(&packfile::read_pack_range(&path, offset, len)?);
+        }
+        DeltaHeader::parse(&self.read_chunk_stored(hash)?.0)
+    }
+
+    /// Every chunk needed to rebuild `hashes` that is not among them: the
+    /// bases of their deltas, and of those, down to standalone chunks.
+    pub fn delta_bases(&self, hashes: &[ChunkHash]) -> Result<Vec<ChunkHash>> {
+        let mut seen: HashSet<ChunkHash> = hashes.iter().copied().collect();
+        let mut bases = Vec::new();
+        let mut todo = hashes.to_vec();
+        while let Some(hash) = todo.pop() {
+            if let Some((base, _)) = self.chunk_base(&hash)? {
+                if seen.insert(base) {
+                    bases.push(base);
+                    todo.push(base);
+                }
+            }
+        }
+        Ok(bases)
+    }
+
+    /// Read a chunk decoded, whatever form it is stored in, and check it
+    /// against its hash.
+    pub fn read_chunk_raw(&self, hash: &ChunkHash) -> Result<Vec<u8>> {
+        let raw = self.rebuild(hash, u8::MAX)?;
+        if cavs_hash::hash_chunk(&raw) != *hash {
+            return Err(StoreError::BadHash(to_hex(hash)));
+        }
+        Ok(raw)
+    }
+
+    /// A chunk's plaintext through at most `depth` deltas. Not checked against
+    /// its hash: a wrong base gives a wrong chunk, so the check the caller
+    /// makes on the last one covers the chain.
+    fn rebuild(&self, hash: &ChunkHash, depth: u8) -> Result<Vec<u8>> {
+        let (stored, flags, len_raw) = self.read_chunk_stored(hash)?;
+        if flags & FLAG_DELTA == 0 {
+            return delta::decode_standalone(stored, flags, len_raw);
+        }
+        let header = DeltaHeader::parse(&stored)?;
+        // Depths fall along a chain, so a damaged one cannot loop.
+        if header.depth > depth {
+            return Err(StoreError::DeltaCorrupt(format!(
+                "{} is deeper than the delta on it",
+                to_hex(hash)
+            )));
+        }
+        let base = self.rebuild(&header.base, header.depth - 1)?;
+        delta::decode_delta(&stored, &base, len_raw)
+    }
+
+    /// Read a chunk in a form that needs no other chunk, `(bytes, flags,
+    /// len_raw)`: as stored, or for a delta, rebuilt and compressed again.
+    pub fn read_chunk_standalone(&self, hash: &ChunkHash) -> Result<(Vec<u8>, u32, u32)> {
+        let read = self.read_chunk_stored(hash)?;
+        self.standalone(hash, read)
+    }
+
+    fn standalone(
+        &self,
+        hash: &ChunkHash,
+        (stored, flags, len_raw): (Vec<u8>, u32, u32),
+    ) -> Result<(Vec<u8>, u32, u32)> {
+        if flags & FLAG_DELTA == 0 {
+            return Ok((stored, flags, len_raw));
+        }
+        let raw = self.read_chunk_raw(hash)?;
+        let packed = zstd::bulk::compress(&raw, delta::DELTA_LEVEL)?;
+        Ok(if packed.len() < raw.len() {
+            (packed, FLAG_ZSTD, len_raw)
+        } else {
+            (raw, 0, len_raw)
+        })
+    }
+
+    /// [`Self::read_chunks_stored_batch`], with every chunk in a form that
+    /// needs no other: see [`Self::read_chunk_standalone`].
+    #[allow(clippy::type_complexity)]
+    pub fn read_chunks_standalone_batch(
+        &self,
+        hashes: &[ChunkHash],
+    ) -> Result<(Vec<(Vec<u8>, u32, u32)>, CoalesceStats)> {
+        let (chunks, stats) = self.read_chunks_stored_batch(hashes)?;
+        let chunks = chunks
+            .into_par_iter()
+            .zip(hashes)
+            .map(|(read, hash)| self.standalone(hash, read))
+            .collect::<Result<_>>()?;
+        Ok((chunks, stats))
+    }
+
+    /// A chunk's ledger entry as its standalone form: for a delta, the length
+    /// and flags of the chunk it stands for.
+    pub fn standalone_info(&self, hash: &ChunkHash) -> Result<Option<ChunkInfo>> {
+        let Some(mut info) = self.chunk_info(hash) else {
+            return Ok(None);
+        };
+        if info.flags & FLAG_DELTA != 0 {
+            info.len_stored = self.delta_header(hash, &info)?.standalone_len;
+            info.flags &= !FLAG_DELTA;
+        }
+        Ok(Some(info))
+    }
+
     /// Where a chunk physically lives, when it lives in a pack (manifest
-    /// location hints).
+    /// location hints). `None` for a delta: its bytes are not the chunk.
     pub fn chunk_location(&self, hash: &ChunkHash) -> Option<ChunkLocation> {
         let info = self.chunk_get(&to_hex(hash))?;
+        if info.flags & FLAG_DELTA != 0 {
+            return None;
+        }
         Some(ChunkLocation {
             pack_hex: info.pack.clone()?,
             offset: info.pack_offset?,
@@ -1414,11 +1700,7 @@ impl GlobalStore {
                         info.len_raw,
                     ));
                 }
-                _ => {
-                    let bytes = std::fs::read(self.chunk_path(&hex))
-                        .map_err(|_| StoreError::MissingChunk(hex.clone()))?;
-                    out[pos] = Some((bytes, info.flags, info.len_raw));
-                }
+                _ => out[pos] = Some(self.read_chunk_stored(hash)?),
             }
         }
 
@@ -1476,6 +1758,8 @@ impl GlobalStore {
             // Close the ingest pack so every chunk has a resolved location
             // before the ledger is persisted.
             self.flush_packs()?;
+        } else if let Some(pack) = &mut self.open_pack {
+            pack.flush_buffer()?;
         }
         // Distinct chunks this asset references.
         let mut distinct: HashSet<String> = HashSet::new();
@@ -1485,6 +1769,13 @@ impl GlobalStore {
         for s in &record.segments {
             distinct.extend(s.chunks.iter().cloned());
         }
+        // And the bases its delta chunks are coded against: they outlive every
+        // other asset that used them, and travel with an exported asset.
+        let hashes: Vec<ChunkHash> = distinct
+            .iter()
+            .map(|hex| from_hex(hex).ok_or_else(|| StoreError::BadHash(hex.clone())))
+            .collect::<Result<_>>()?;
+        distinct.extend(self.delta_bases(&hashes)?.iter().map(to_hex));
         // Validate every referenced chunk exists.
         for hex in &distinct {
             if !self.chunk_contains(hex) {
@@ -1699,6 +1990,7 @@ impl GlobalStore {
         let mut touched_packs: HashSet<String> = HashSet::new();
         for hex in &doomed {
             if let Some(info) = self.chunk_remove(hex) {
+                self.bases.clear();
                 match info.pack {
                     Some(pack) => {
                         touched_packs.insert(pack);
@@ -1920,6 +2212,7 @@ impl GlobalStore {
         let mut stored_bytes = 0u64;
         let mut unique_raw_bytes = 0u64;
         let mut zero_ref_chunks = 0u64;
+        let mut delta_chunks = 0u64;
         let mut pack_ids: HashSet<String> = HashSet::new();
         let mut pack_live_bytes = 0u64;
         for (_, info) in self.chunks_iter() {
@@ -1928,6 +2221,9 @@ impl GlobalStore {
             unique_raw_bytes += info.len_raw as u64;
             if info.refcount == 0 {
                 zero_ref_chunks += 1;
+            }
+            if info.flags & FLAG_DELTA != 0 {
+                delta_chunks += 1;
             }
             if let Some(pack) = info.pack {
                 pack_ids.insert(pack);
@@ -1955,6 +2251,7 @@ impl GlobalStore {
             unique_raw_bytes,
             logical_stored_bytes: logical,
             zero_ref_chunks,
+            delta_chunks,
             layout: self.index.layout,
             pack_count: pack_ids.len() as u64,
             pack_disk_bytes,
@@ -1963,39 +2260,19 @@ impl GlobalStore {
     }
 
     /// Verify: every ledger chunk reads back (loose file or pack range),
-    /// decompresses when stored with zstd (undoing the BG4 pretransform when
-    /// flagged), and re-hashes to its identity; every referenced pack passes
+    /// decodes (a delta through its bases), and re-hashes to its identity; every referenced pack passes
     /// its header/footer check. Returns the number of chunks checked.
     pub fn verify(&self) -> Result<u64> {
-        // Cap decompression by the ledger's own raw length, itself sane-
-        // bounded so a corrupt ledger cannot request a huge allocation.
-        const MAX_RAW: u64 = 256 * 1024 * 1024;
-        let mut checked = 0u64;
-        for (hex, _) in self.chunks_iter() {
-            let hex = &hex;
-            checked += 1;
+        let hexes: Vec<String> = self.chunks_iter().map(|(hex, _)| hex).collect();
+        hexes.par_iter().try_for_each(|hex| {
             let hash = from_hex(hex).ok_or_else(|| StoreError::BadHash(hex.clone()))?;
-            let (stored, flags, len_raw) = self.read_chunk_stored(&hash)?;
-            let mut raw = if flags & 1 != 0 {
-                // CHUNK_FLAG_ZSTD == 1 (cavs-format), kept as a plain bit
-                // here to avoid a dependency cycle.
-                if len_raw as u64 > MAX_RAW {
-                    return Err(StoreError::BadHash(format!("{hex}: raw length too large")));
-                }
-                zstd::bulk::decompress(&stored, len_raw as usize)
-                    .map_err(|e| StoreError::BadHash(format!("{hex}: zstd: {e}")))?
-            } else {
-                stored
-            };
-            if flags & 2 != 0 {
-                // CHUNK_FLAG_BG4 == 2 (cavs-format): undo the byte-grouping
-                // pretransform before re-hashing.
-                raw = bg4_ungroup(&raw);
-            }
-            if raw.len() != len_raw as usize || cavs_hash::hash_chunk(&raw) != hash {
-                return Err(StoreError::BadHash(hex.clone()));
-            }
-        }
+            self.read_chunk_raw(&hash).map(|_| ()).map_err(|e| match e {
+                StoreError::Io(e) => StoreError::BadHash(format!("{hex}: {e}")),
+                StoreError::DeltaCorrupt(e) => StoreError::BadHash(format!("{hex}: {e}")),
+                e => e,
+            })
+        })?;
+        let checked = hexes.len() as u64;
         for pack in self.live_pack_set() {
             packfile::verify_pack(&packfile::pack_path(&self.packs_dir(), &pack))?;
         }
@@ -2075,6 +2352,15 @@ impl GlobalStore {
         Ok(written)
     }
 
+    /// The base of a delta chunk, as a chunk map names it.
+    fn base_hex(&self, hex: &str, flags: u32) -> Result<Option<String>> {
+        if flags & FLAG_DELTA == 0 {
+            return Ok(None);
+        }
+        let hash = from_hex(hex).ok_or_else(|| StoreError::BadHash(hex.to_string()))?;
+        Ok(self.chunk_base(&hash)?.map(|(base, _)| to_hex(&base)))
+    }
+
     /// The chunk-map entries of one asset (every chunk it references,
     /// mapped to its immutable pack file and byte range), as published in
     /// `chunk-map.json` and in session meta-packs.
@@ -2099,7 +2385,7 @@ impl GlobalStore {
             // the absolute file offset for its HTTP Range request, so we
             // publish both.
             let pack_offset = info.pack_offset.unwrap_or(0);
-            chunks.push(serde_json::json!({
+            let mut entry = serde_json::json!({
                 "hash": hex,
                 "len_raw": info.len_raw,
                 "len_stored": info.len_stored,
@@ -2107,7 +2393,11 @@ impl GlobalStore {
                 "pack": format!("chunks/packs/{}/{pack}.cavspack", &pack[..2]),
                 "pack_offset": pack_offset,
                 "pack_offset_abs": packfile::PACK_HEADER_LEN + pack_offset,
-            }));
+            });
+            if let Some(base) = self.base_hex(hex, info.flags)? {
+                entry["base"] = base.into();
+            }
+            chunks.push(entry);
         }
         Ok(chunks)
     }
@@ -2159,6 +2449,7 @@ impl GlobalStore {
             lens_raw: Vec<u32>,
             lens_stored: Vec<u32>,
             flags: Vec<u32>,
+            bases: Vec<Option<String>>,
         }
         let mut runs: Vec<Run> = Vec::new();
         for (hex, info) in placed {
@@ -2176,14 +2467,17 @@ impl GlobalStore {
                     lens_raw: Vec::new(),
                     lens_stored: Vec::new(),
                     flags: Vec::new(),
+                    bases: Vec::new(),
                 });
             }
+            let base = self.base_hex(&hex, info.flags)?;
             let run = runs.last_mut().unwrap();
             run.next_offset = offset + info.len_stored as u64;
             run.hashes.push(hex);
             run.lens_raw.push(info.len_raw);
             run.lens_stored.push(info.len_stored);
             run.flags.push(info.flags);
+            run.bases.push(base);
         }
 
         Ok(runs
@@ -2195,14 +2489,18 @@ impl GlobalStore {
                 } else {
                     r.flags.into()
                 };
-                serde_json::json!({
+                let mut run = serde_json::json!({
                     "pack": format!("chunks/packs/{}/{}.cavspack", &r.pack[..2], r.pack),
                     "start_abs": r.start_abs,
                     "hashes": r.hashes,
                     "lens_raw": r.lens_raw,
                     "lens_stored": r.lens_stored,
                     "flags": flags,
-                })
+                });
+                if r.bases.iter().any(Option::is_some) {
+                    run["bases"] = r.bases.into();
+                }
+                run
             })
             .collect())
     }
@@ -2457,6 +2755,9 @@ impl GlobalStore {
         // had written, which is worse than an error it can read.
         if self.read_only {
             return Err(StoreError::ReadOnly);
+        }
+        if let Some(similar) = &mut self.similar {
+            similar.persist();
         }
         // Segmented mode: the overlay becomes one delta segment and a new
         // generation — the ledger is never rewritten whole.
@@ -3409,7 +3710,7 @@ fn decode_index_versioned(bytes: &[u8]) -> Result<(Index, u16)> {
 /// Inverse of the BG4 byte-grouping pretransform (mirrors
 /// `cavs_format::bg4_ungroup`; duplicated to avoid a dependency cycle —
 /// cavs-format depends on this crate).
-fn bg4_ungroup(grouped: &[u8]) -> Vec<u8> {
+pub(crate) fn bg4_ungroup(grouped: &[u8]) -> Vec<u8> {
     let len = grouped.len();
     let mut out = vec![0u8; len];
     let mut it = grouped.iter();

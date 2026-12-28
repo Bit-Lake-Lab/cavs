@@ -91,6 +91,10 @@ pub(crate) struct MetaRun {
     /// A single integer when uniform across the run, else one per chunk.
     #[serde(default)]
     pub flags: RunFlags,
+    /// Per chunk, the one it is a delta against; absent in a run of
+    /// standalone chunks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bases: Vec<Option<String>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
@@ -125,6 +129,8 @@ impl MetaPackObject {
                     flags,
                     pack: run.pack.clone(),
                     pack_offset_abs: offset,
+                    base: run.bases.get(i).cloned().flatten(),
+                    only_base: false,
                 });
                 offset += len_stored as u64;
             }
@@ -492,6 +498,8 @@ mod tests {
             flags: 0,
             pack: "chunks/packs/aa/pack.cavspack".to_string(),
             pack_offset_abs: 16,
+            base: None,
+            only_base: false,
         }
     }
 
@@ -565,6 +573,7 @@ mod tests {
                     lens_raw: vec![100, 200, 300],
                     lens_stored: vec![50, 60, 70],
                     flags: RunFlags::Uniform(3),
+                    bases: vec![],
                 }],
             }],
         };

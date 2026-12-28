@@ -57,6 +57,63 @@ impl ChunkCache {
     }
 }
 
+/// Where a fetch keeps what only it needs: deltas waiting for their base, and
+/// bases the asset itself does not use. Its own directory inside the cache,
+/// so fetches sharing a cache never see each other's, removed when the fetch
+/// ends.
+pub(crate) struct Scratch {
+    dir: PathBuf,
+    bases: ChunkCache,
+}
+
+impl Scratch {
+    pub(crate) fn create(cache: &ChunkCache) -> Result<Self> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        const PREFIX: &str = ".fetch-";
+        // Left by a process that was killed.
+        let day = std::time::Duration::from_secs(24 * 3600);
+        for entry in std::fs::read_dir(&cache.root)?.flatten() {
+            let old = entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > day));
+            if old && entry.file_name().to_string_lossy().starts_with(PREFIX) {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = cache
+            .root
+            .join(format!("{PREFIX}{}-{n}", std::process::id()));
+        Ok(Self {
+            bases: ChunkCache::open(&dir)?,
+            dir,
+        })
+    }
+
+    pub(crate) fn bases(&self) -> &ChunkCache {
+        &self.bases
+    }
+
+    pub(crate) fn put_delta(&self, hex: &str, stored: &[u8]) -> Result<()> {
+        Ok(std::fs::write(self.dir.join(hex), stored)?)
+    }
+
+    pub(crate) fn take_delta(&self, hex: &str) -> Result<Vec<u8>> {
+        let path = self.dir.join(hex);
+        let stored = std::fs::read(&path)?;
+        let _ = std::fs::remove_file(&path);
+        Ok(stored)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

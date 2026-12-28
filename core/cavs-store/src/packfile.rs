@@ -157,6 +157,21 @@ impl PackWriter {
         Ok(offset)
     }
 
+    /// Read back a chunk already appended to this pack, before it closes.
+    pub fn read(&self, offset: u64, len: u64) -> Result<Vec<u8>> {
+        let mut file = File::open(&self.tmp_path)?;
+        file.seek(SeekFrom::Start(PACK_HEADER_LEN + offset))?;
+        let mut buf = vec![0u8; len as usize];
+        file.read_exact(&mut buf)?;
+        Ok(buf)
+    }
+
+    /// Hand buffered bytes to the file, so [`Self::read`] sees every chunk
+    /// appended so far.
+    pub fn flush_buffer(&mut self) -> Result<()> {
+        Ok(self.out.flush()?)
+    }
+
     pub fn data_len(&self) -> u64 {
         self.data_len
     }

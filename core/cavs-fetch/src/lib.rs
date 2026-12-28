@@ -34,34 +34,15 @@ pub use ureq;
 
 use adaptive::{AimdController, Gate, INITIAL_CONCURRENCY, MAX_CONCURRENCY, MIN_CONCURRENCY};
 use anyhow::{bail, Context, Result};
+use cache::Scratch;
 use cavs_hash::{from_hex, hash_chunk, ChunkHash};
+use cavs_store::delta;
+use rayon::prelude::*;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Mutex;
-
-const CHUNK_FLAG_ZSTD: u32 = 1;
-
-/// BG4 pretransform chunk flag (mirrors `cavs_format::CHUNK_FLAG_BG4`).
-const CHUNK_FLAG_BG4: u32 = 1 << 1;
-
-/// Inverse of the BG4 byte-grouping pretransform (mirrors
-/// `cavs_format::bg4_ungroup`; duplicated to keep this crate embeddable
-/// without a cavs-format dependency).
-fn bg4_ungroup(grouped: &[u8]) -> Vec<u8> {
-    let len = grouped.len();
-    let mut out = vec![0u8; len];
-    let mut it = grouped.iter();
-    for lane in 0..4 {
-        let mut i = lane;
-        while i < len {
-            out[i] = *it.next().unwrap();
-            i += 4;
-        }
-    }
-    out
-}
+use std::sync::{Arc, Mutex};
 
 /// Options for a serverless fetch.
 pub struct FetchOptions<'a> {
@@ -177,6 +158,45 @@ pub(crate) struct ChunkMapEntry {
     pub(crate) flags: u32,
     pub(crate) pack: String,
     pub(crate) pack_offset_abs: u64,
+    /// The chunk this one is a delta against, when it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) base: Option<String>,
+    /// Fetched only because a delta needs it; the asset does not use it.
+    #[serde(skip)]
+    pub(crate) only_base: bool,
+}
+
+/// Where fetched chunks go: the cache, or this fetch's scratch for what only
+/// serves to decode a delta.
+#[derive(Clone, Copy)]
+struct Sink<'a> {
+    cache: &'a ChunkCache,
+    /// Present when the fetch has deltas.
+    scratch: Option<&'a Scratch>,
+}
+
+impl Sink<'_> {
+    fn put(&self, entry: &ChunkMapEntry, hash: &ChunkHash, raw: &[u8]) -> Result<()> {
+        match self.scratch {
+            Some(s) if entry.only_base => s.bases().put(hash, raw),
+            _ => self.cache.put(hash, raw),
+        }
+    }
+
+    fn contains(&self, hex: &str) -> bool {
+        self.cache.contains(hex) || self.scratch.is_some_and(|s| s.bases().contains(hex))
+    }
+
+    fn get(&self, hash: &ChunkHash) -> Result<Option<Vec<u8>>> {
+        match self.cache.get(hash)? {
+            Some(raw) => Ok(Some(raw)),
+            None => self.scratch.map_or(Ok(None), |s| s.bases().get(hash)),
+        }
+    }
+
+    fn scratch(&self) -> Result<&Scratch> {
+        self.scratch.context("delta chunk without its base")
+    }
 }
 
 /// Fetch `asset` from the static tree at `source` into `output`, caching in
@@ -218,6 +238,25 @@ pub fn fetch_static_with_resolver(
     })
 }
 
+/// The first half of [`fetch_static_with_resolver`]: resolve the asset and
+/// bring every chunk it needs into the cache at `cache_dir`, without writing
+/// its files. For an embedder with its own way of rebuilding them.
+pub fn fetch_to_cache(
+    source: &StaticSource,
+    asset: &str,
+    cache_dir: &Path,
+    opts: &FetchOptions,
+    resolver: &MetadataResolver,
+) -> std::result::Result<(cavs_proto::Manifest, FetchStats), FetchError> {
+    let filled = ChunkCache::open(cache_dir)
+        .and_then(|cache| fill_cache(source, asset, &cache, opts, resolver));
+    match filled {
+        Ok((meta, stats)) => Ok((meta.manifest.clone(), stats)),
+        Err(e) if e.downcast_ref::<Cancelled>().is_some() => Err(FetchError::Cancelled),
+        Err(e) => Err(FetchError::Other(e)),
+    }
+}
+
 struct Cancelled;
 impl std::fmt::Debug for Cancelled {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -240,7 +279,24 @@ fn fetch_static_inner(
     resolver: &MetadataResolver,
 ) -> Result<FetchStats> {
     let cache = ChunkCache::open(cache_dir)?;
+    let (meta, stats) = fill_cache(source, asset, &cache, opts, resolver)?;
 
+    // 4. Reconstruct from cache.
+    let t = std::time::Instant::now();
+    reconstruct::reconstruct(&meta.manifest, &cache, output)?;
+    Ok(FetchStats {
+        reconstruct_ms: t.elapsed().as_millis() as u64,
+        ..stats
+    })
+}
+
+fn fill_cache(
+    source: &StaticSource,
+    asset: &str,
+    cache: &ChunkCache,
+    opts: &FetchOptions,
+    resolver: &MetadataResolver,
+) -> Result<(Arc<meta::ResolvedMeta>, FetchStats)> {
     // 1. Metadata: manifest + chunk locations, through the batching
     //    resolver (meta-packs, L1/L2 caches, per-asset fallback).
     let t = std::time::Instant::now();
@@ -261,19 +317,36 @@ fn fetch_static_inner(
     let mut seen = std::collections::HashSet::new();
     let mut missing: Vec<ChunkMapEntry> = Vec::new();
     let mut reused = 0u64;
-    for hex in manifest_chunk_hashes(manifest) {
-        if !seen.insert(hex.clone()) {
-            continue;
-        }
+    let own = manifest_chunk_hashes(manifest);
+    seen.extend(own.iter().cloned());
+    for hex in own {
         if cache.contains(&hex) {
             reused += 1;
             continue;
         }
-        let loc = locations.get(hex.as_str()).with_context(|| {
-            format!("chunk {hex} referenced by manifest but absent from chunk-map")
-        })?;
-        missing.push((*loc).clone());
+        // A delta needs the chunk it is coded against, and that one its own,
+        // down to one that is here or stands alone.
+        let mut next = Some(hex);
+        let mut only_base = false;
+        while let Some(hex) = next {
+            let loc = locations.get(hex.as_str()).with_context(|| {
+                format!("chunk {hex} referenced by manifest but absent from chunk-map")
+            })?;
+            let mut entry = (*loc).clone();
+            entry.only_base = only_base;
+            only_base = true;
+            missing.push(entry);
+            next = loc
+                .base
+                .clone()
+                .filter(|base| !cache.contains(base) && seen.insert(base.clone()));
+        }
     }
+    let deltas: Vec<ChunkMapEntry> = missing
+        .iter()
+        .filter(|c| c.flags & delta::FLAG_DELTA != 0)
+        .cloned()
+        .collect();
 
     // 3. Concurrent range fetch, coalesced: adjacent missing chunks of the
     //    same pack travel in one Range GET instead of one request per chunk.
@@ -281,24 +354,106 @@ fn fetch_static_inner(
     let plan_ms = t.elapsed().as_millis() as u64;
     let t = std::time::Instant::now();
     let total_wire: u64 = groups.iter().map(|g| g.span).sum();
-    let stats = fetch_missing_parallel(source, &groups, &cache, opts, total_wire)?;
+    let scratch = match deltas.is_empty() {
+        true => None,
+        false => Some(Scratch::create(cache)?),
+    };
+    let sink = Sink {
+        cache,
+        scratch: scratch.as_ref(),
+    };
+    let mut stats = fetch_missing_parallel(source, &groups, sink, opts, total_wire)?;
+    apply_deltas(source, deltas, sink, opts, &mut stats)?;
     let payload_ms = t.elapsed().as_millis() as u64;
 
-    // 4. Reconstruct from cache.
-    let t = std::time::Instant::now();
-    reconstruct::reconstruct(manifest, &cache, output)?;
-    let reconstruct_ms = t.elapsed().as_millis() as u64;
-
-    Ok(FetchStats {
+    let stats = FetchStats {
         reused,
         logical_bytes: reconstruct::logical_bytes(manifest),
         metadata_requests,
         metadata_ms,
         plan_ms,
         payload_ms,
-        reconstruct_ms,
         ..stats
-    })
+    };
+    Ok((meta, stats))
+}
+
+/// Decode the deltas a fetch brought, bases first: each pass decodes those
+/// whose base is in the cache, in parallel.
+fn apply_deltas(
+    source: &dyn RangeSource,
+    mut pending: Vec<ChunkMapEntry>,
+    sink: Sink<'_>,
+    opts: &FetchOptions,
+    stats: &mut FetchStats,
+) -> Result<()> {
+    while !pending.is_empty() {
+        if opts.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(anyhow::Error::new(Cancelled));
+        }
+        let (ready, rest): (Vec<_>, Vec<_>) = pending
+            .into_iter()
+            .partition(|c| c.base.as_deref().is_some_and(|b| sink.contains(b)));
+        if ready.is_empty() {
+            bail!(
+                "CAVS-E-DELTA-BASE-MISSING: chunk {} is a delta against a chunk that is not here",
+                rest[0].hash
+            );
+        }
+        let done: Vec<GroupOutcome> = ready
+            .par_iter()
+            .map(|entry| apply_delta(source, entry, sink))
+            .collect::<Result<_>>()?;
+        for out in done {
+            stats.raw_bytes += out.raw as u64;
+            stats.wire_bytes += out.wire as u64;
+            stats.requests += out.requests as u64;
+            stats.selective_retries += out.selective_retries as u64;
+        }
+        pending = rest;
+    }
+    Ok(())
+}
+
+fn apply_delta(
+    source: &dyn RangeSource,
+    entry: &ChunkMapEntry,
+    sink: Sink<'_>,
+) -> Result<GroupOutcome> {
+    let mut out = GroupOutcome::default();
+    let parse = |hex: &str| from_hex(hex).with_context(|| format!("bad hash {hex} in chunk-map"));
+    let hash = parse(&entry.hash)?;
+    let base_hash = parse(entry.base.as_deref().unwrap_or_default())?;
+    let base = sink
+        .get(&base_hash)?
+        .with_context(|| format!("cached chunk of {} was damaged; fetch again", entry.hash))?;
+    let decode = |stored: &[u8]| -> Result<Vec<u8>> {
+        if delta::DeltaHeader::parse(stored)?.base != base_hash {
+            bail!("delta {} names another base than the chunk-map", entry.hash);
+        }
+        let raw = delta::decode_delta(stored, &base, entry.len_raw)?;
+        check_chunk(raw, entry, &hash)
+    };
+    let raw = match decode(&sink.scratch()?.take_delta(&entry.hash)?) {
+        Ok(raw) => raw,
+        Err(_) => {
+            // Selective retry, as for a chunk that fails inside its range.
+            out.selective_retries += 1;
+            let len = entry.len_stored as u64;
+            let at = entry.pack_offset_abs;
+            let again = get_range_retrying(source, &entry.pack, at, len, &mut out.requests, None)?;
+            out.wire += again.len();
+            decode(&again[..entry.len_stored as usize]).map_err(|e| {
+                e.context(format!(
+                    "chunk {} failed verification twice (pack {} may be corrupt or stale)",
+                    entry.hash, entry.pack
+                ))
+            })?
+        }
+    };
+    out.raw = raw.len();
+    sink.put(entry, &hash, &raw)?;
+    Ok(out)
 }
 
 /// Tolerated gap between two missing chunks fetched in one range: the extra
@@ -467,7 +622,7 @@ fn concurrency_override(env: Option<&str>, fallback: usize) -> usize {
 fn fetch_missing_parallel(
     source: &dyn RangeSource,
     missing: &[RangeGroup],
-    cache: &ChunkCache,
+    sink: Sink<'_>,
     opts: &FetchOptions,
     total_wire: u64,
 ) -> Result<FetchStats> {
@@ -545,7 +700,7 @@ fn fetch_missing_parallel(
                 if waited {
                     throttled.fetch_add(1, Ordering::Relaxed);
                 }
-                match fetch_group(source, group, cache, ctrl) {
+                match fetch_group(source, group, sink, ctrl) {
                     Ok(out) => {
                         wire.fetch_add(out.wire, Ordering::Relaxed);
                         raw.fetch_add(out.raw, Ordering::Relaxed);
@@ -596,8 +751,12 @@ fn fetch_missing_parallel(
     })
 }
 
-/// Transparently retry a transient range failure once: transport errors and
-/// short reads get a single second attempt before they become fatal.
+/// Attempts a range gets before its failure is fatal, 100 ms, 400 ms and 1.6 s
+/// apart.
+const RANGE_ATTEMPTS: u32 = 4;
+
+/// Transparently retry a transient range failure: a transport error or a
+/// short read is fatal only at the last of [`RANGE_ATTEMPTS`].
 ///
 /// Every failed attempt — even one the retry then papers over — is reported
 /// to the AIMD controller (when adaptive mode is on): a remote that starts
@@ -611,15 +770,15 @@ fn get_range_retrying(
     requests: &mut usize,
     ctrl: Option<&AimdController>,
 ) -> Result<Vec<u8>> {
-    for attempt in 0..2 {
+    for attempt in 1..=RANGE_ATTEMPTS {
         *requests += 1;
         match source.get_range(rel, offset, len) {
             Ok(bytes) if bytes.len() as u64 >= len => return Ok(bytes),
-            Ok(bytes) if attempt == 1 => bail!(
+            Ok(bytes) if attempt == RANGE_ATTEMPTS => bail!(
                 "CAVS-E-RANGE-LENGTH-MISMATCH: {rel} returned {} of {len} bytes at {offset}",
                 bytes.len()
             ),
-            Err(e) if attempt == 1 => {
+            Err(e) if attempt == RANGE_ATTEMPTS => {
                 return Err(e.context(format!("CAVS-E-RANGE-TRANSFER-FAILED: {rel} at {offset}")))
             }
             _ => {
@@ -628,7 +787,7 @@ fn get_range_retrying(
                 if let Some(c) = ctrl {
                     c.on_pressure();
                 }
-                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::thread::sleep(std::time::Duration::from_millis(100 << (2 * (attempt - 1))));
             }
         }
     }
@@ -648,7 +807,7 @@ fn get_range_retrying(
 fn fetch_group(
     source: &dyn RangeSource,
     group: &RangeGroup,
-    cache: &ChunkCache,
+    sink: Sink<'_>,
     ctrl: Option<&AimdController>,
 ) -> Result<GroupOutcome> {
     let mut out = GroupOutcome::default();
@@ -665,6 +824,12 @@ fn fetch_group(
         let hash: ChunkHash = from_hex(&entry.hash)
             .with_context(|| format!("bad hash {} in chunk-map", entry.hash))?;
         let at = (entry.pack_offset_abs - group.start) as usize;
+        if entry.flags & delta::FLAG_DELTA != 0 {
+            // Decoded, and checked, once its base is here.
+            sink.scratch()?
+                .put_delta(&entry.hash, &wire[at..at + entry.len_stored as usize])?;
+            continue;
+        }
         let raw = match decode_chunk(&wire[at..at + entry.len_stored as usize], entry, &hash) {
             Ok(raw) => raw,
             Err(_) => {
@@ -688,7 +853,7 @@ fn fetch_group(
             }
         };
         out.raw += raw.len();
-        cache.put(&hash, &raw)?;
+        sink.put(entry, &hash, &raw)?;
     }
     out.chunks = group.chunks.len();
     Ok(out)
@@ -697,15 +862,12 @@ fn fetch_group(
 /// Decode one chunk's stored bytes (zstd, BG4) and verify it against its
 /// BLAKE3 identity. Returns the raw bytes only when everything matches.
 fn decode_chunk(stored: &[u8], entry: &ChunkMapEntry, hash: &ChunkHash) -> Result<Vec<u8>> {
-    let mut raw = if entry.flags & CHUNK_FLAG_ZSTD != 0 {
-        zstd::bulk::decompress(stored, entry.len_raw as usize)
-            .map_err(|e| anyhow::anyhow!("decompressing chunk {}: {e}", entry.hash))?
-    } else {
-        stored.to_vec()
-    };
-    if entry.flags & CHUNK_FLAG_BG4 != 0 {
-        raw = bg4_ungroup(&raw);
-    }
+    let raw = delta::decode_standalone(stored.to_vec(), entry.flags, entry.len_raw)
+        .map_err(|e| anyhow::anyhow!("decoding chunk {}: {e}", entry.hash))?;
+    check_chunk(raw, entry, hash)
+}
+
+fn check_chunk(raw: Vec<u8>, entry: &ChunkMapEntry, hash: &ChunkHash) -> Result<Vec<u8>> {
     if raw.len() != entry.len_raw as usize || hash_chunk(&raw) != *hash {
         bail!(
             "CAVS-E-CHUNK-HASH-MISMATCH: chunk {} failed verification",
@@ -787,6 +949,13 @@ fn decode_hex(s: &str, len: usize) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
 
+    fn sink(cache: &ChunkCache) -> Sink<'_> {
+        Sink {
+            cache,
+            scratch: None,
+        }
+    }
+
     fn entry(pack: &str, offset: u64, len: u32) -> ChunkMapEntry {
         ChunkMapEntry {
             hash: format!("{pack}-{offset}"),
@@ -795,6 +964,8 @@ mod tests {
             flags: 0,
             pack: pack.to_string(),
             pack_offset_abs: offset,
+            base: None,
+            only_base: false,
         }
     }
 
@@ -926,6 +1097,8 @@ mod tests {
             flags: 0,
             pack: "pk".into(),
             pack_offset_abs: offset,
+            base: None,
+            only_base: false,
         };
         let chunks = vec![mk(&a, 0), mk(&b, 500)];
         let group = RangeGroup {
@@ -950,7 +1123,7 @@ mod tests {
             short_reads_left: Mutex::new(0),
             single_len: 500,
         };
-        let out = fetch_group(&source, &group, &cache, None).unwrap();
+        let out = fetch_group(&source, &group, sink(&cache), None).unwrap();
         assert_eq!(out.chunks, 2);
         assert_eq!(out.selective_retries, 1, "only the bad chunk re-fetched");
         assert_eq!(out.requests, 2, "one group GET + one selective GET");
@@ -970,7 +1143,7 @@ mod tests {
         };
         let err = format!(
             "{:#}",
-            fetch_group(&source, &group, &cache, None).unwrap_err()
+            fetch_group(&source, &group, sink(&cache), None).unwrap_err()
         );
         assert!(err.contains("twice"), "got: {err}");
         assert!(err.contains("CAVS-E-CHUNK-HASH-MISMATCH"), "got: {err}");
@@ -989,7 +1162,7 @@ mod tests {
             short_reads_left: Mutex::new(1),
             single_len: 500,
         };
-        let out = fetch_group(&source, &group, &cache, None).unwrap();
+        let out = fetch_group(&source, &group, sink(&cache), None).unwrap();
         assert_eq!((out.chunks, out.requests), (2, 2));
 
         // Persistent truncation: a stable error, not a hang or a panic.
@@ -1004,7 +1177,7 @@ mod tests {
         let cache2 = ChunkCache::open(dir2.path()).unwrap();
         let err = format!(
             "{:#}",
-            fetch_group(&source, &group, &cache2, None).unwrap_err()
+            fetch_group(&source, &group, sink(&cache2), None).unwrap_err()
         );
         assert!(err.contains("CAVS-E-RANGE-LENGTH-MISMATCH"), "got: {err}");
     }
@@ -1035,6 +1208,8 @@ mod tests {
                 flags: 0,
                 pack: "pk".into(),
                 pack_offset_abs: offset,
+                base: None,
+                only_base: false,
             };
             groups.push(RangeGroup {
                 pack: "pk".into(),
@@ -1065,7 +1240,7 @@ mod tests {
             ..FetchOptions::default()
         };
         let total: u64 = groups.iter().map(|g| g.span).sum();
-        let stats = fetch_missing_parallel(&source, &groups, &cache, &opts, total).unwrap();
+        let stats = fetch_missing_parallel(&source, &groups, sink(&cache), &opts, total).unwrap();
         assert_eq!(stats.fetched, n as u64);
         assert_eq!(stats.wire_bytes, total);
         assert_eq!(stats.concurrency_mode, 1, "AUTO must be reported");
@@ -1096,7 +1271,7 @@ mod tests {
             ..FetchOptions::default()
         };
         let total: u64 = groups.iter().map(|g| g.span).sum();
-        let stats = fetch_missing_parallel(&source, &groups, &cache, &opts, total).unwrap();
+        let stats = fetch_missing_parallel(&source, &groups, sink(&cache), &opts, total).unwrap();
         assert_eq!(stats.fetched, n as u64);
         assert_eq!(stats.concurrency_mode, 1);
         assert_eq!(stats.aimd_decreases, 1, "short reads are pressure");
@@ -1120,7 +1295,7 @@ mod tests {
             ..FetchOptions::default()
         };
         let total: u64 = groups.iter().map(|g| g.span).sum();
-        let stats = fetch_missing_parallel(&source, &groups, &cache, &opts, total).unwrap();
+        let stats = fetch_missing_parallel(&source, &groups, sink(&cache), &opts, total).unwrap();
         assert_eq!(stats.fetched, n as u64);
         assert_eq!(stats.concurrency_mode, 0);
         assert_eq!(stats.concurrency_peak, 2, "the fixed pool size");

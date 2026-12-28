@@ -31,6 +31,25 @@ Two files make the tree self-sufficient for a serverless client:
 
 Both are plain JSON; nothing about the packfile format leaks to the client.
 
+### Chunks kept as deltas
+
+A chunk that resembles one already in the store is kept as a delta against it
+(bit 11 of `flags`), and its entry names that chunk in `base`. The stored bytes
+are a 37-byte header (base hash, depth of the chain, length of the chunk
+compressed alone, `u32` LE) and a zstd frame that takes the base's raw bytes as
+its prefix. The map lists the bases too, down to a chunk that stands alone, so
+a client that lacks one has where to get it. The result is checked against its
+hash like any other chunk.
+
+A client that already has the base downloads only the difference. A client
+installing from nothing downloads a little more than without deltas: a delta is
+kept only when it is at most half the chunk, and a chain has at most eight.
+On eight releases of a source tree (133 MB of tar files) the packs went from
+33.6 MB to 6.0 MB, an update from 4.33 MB to 0.46 MB, and an install from
+nothing from 4.93 MB to 5.46 MB. Compressed or encrypted content gains nothing.
+
+`cavs-server` rebuilds a delta before sending it, so its clients need not know.
+
 ## Publish
 
 ```sh

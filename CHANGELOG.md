@@ -17,6 +17,17 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Stores keep a changed chunk as a delta.** When a new chunk resembles one the store has, found
+  by content rather than by name or position, only the difference is written. Applies to
+  `cavs store add` and to Git LFS uploads. Eight releases of a source tree: 33.6 → 6.0 MB of packs.
+  A static export publishes the deltas with their bases, so an update downloads less too
+  (4.33 → 0.46 MB); an install from nothing downloads about 11% more. The bases stay alive while a
+  delta needs them, through `gc` and `repack`. See `docs/SERVERLESS_DELIVERY.md`.
+  **A client older than this release cannot fetch those chunks from a static export or an LFS
+  remote**; `cavs-server` serves them to any client.
+- `cavs_store::GlobalStore`: `put_chunks`, `read_chunk_raw`, `read_chunk_standalone`,
+  `delta_bases`, `set_delta_max_chain`; modules `delta` and `similar`.
+- `cavs_fetch::fetch_to_cache`: bring an asset's chunks into the cache without writing its files.
 - **Video and audio files are cut per track** (the `media` profile). In an MP4, MOV, Matroska or
   WebM file, chunks end where samples end and hold one track, so replacing the soundtrack or
   changing the container no longer touches the video's chunks. The cuts are ordinary chunks:
@@ -28,6 +39,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the file). A re-encoded video still shares nothing.
 - `cavs_format::Reader::for_each_chunk` and `write_segment`: read many chunks on every core, in
   order, with bounded memory.
+
+### Fixed
+
+- `cavs-fetch` retries a failed metadata request, and a range up to three times instead of once.
 
 ## [2.2.1] — Binaries that run on more systems
 
