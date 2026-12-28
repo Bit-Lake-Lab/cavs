@@ -6,7 +6,7 @@ HTTP/HTTPS, sending each client only the chunks it lacks.
 ## Install
 
 ```sh
-cargo install cavs-server   # installs the `cavs-server` binary; Rust 1.89+
+cargo install cavs-server   # installs the `cavs-server` binary; Rust 1.99.1+
 ```
 
 Prebuilt binaries: [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest).

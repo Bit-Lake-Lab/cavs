@@ -15,7 +15,7 @@ cavs-client`) or a language SDK ([npm](https://www.npmjs.com/package/@bitlakelab
 cavs-plan = "2"
 ```
 
-Requires Rust 1.89 or newer. API reference: [docs.rs/cavs-plan](https://docs.rs/cavs-plan).
+Requires Rust 1.99.1 or newer. API reference: [docs.rs/cavs-plan](https://docs.rs/cavs-plan).
 
 ## Documentation
 

@@ -15,7 +15,7 @@ cavs-client`) or a language SDK ([npm](https://www.npmjs.com/package/@bitlakelab
 cavs-analyzer = "2"
 ```
 
-Requires Rust 1.89 or newer. API reference: [docs.rs/cavs-analyzer](https://docs.rs/cavs-analyzer).
+Requires Rust 1.99.1 or newer. API reference: [docs.rs/cavs-analyzer](https://docs.rs/cavs-analyzer).
 
 ## Documentation
 

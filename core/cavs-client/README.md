@@ -6,7 +6,7 @@ the chunks it doesn't already have, and reconstructs the original files.
 ## Install
 
 ```sh
-cargo install cavs-client   # installs the `cavs-client` binary; Rust 1.89+
+cargo install cavs-client   # installs the `cavs-client` binary; Rust 1.99.1+
 ```
 
 Prebuilt binaries: [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest).

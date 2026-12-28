@@ -39,7 +39,7 @@ full picture and [`../docs/FORMAT.md`](../docs/FORMAT.md) for the byte layout.
 ## Install
 
 ```sh
-cargo install cavs-cli cavs-server cavs-client cavs-lfs-agent   # Rust 1.89+
+cargo install cavs-cli cavs-server cavs-client cavs-lfs-agent   # Rust 1.99.1+
 ```
 
 Or download the prebuilt binaries from the [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest): Linux x64/arm64 (glibc

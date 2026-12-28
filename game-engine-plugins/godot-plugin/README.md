@@ -46,7 +46,7 @@ Tested with Godot 4.7 (the demo project targets 4.7).
 ## Getting started (end to end)
 
 You need the CAVS command-line tools once, to package and serve your builds. Install them with
-`cargo install cavs-cli cavs-server` (Rust 1.89+), or take the prebuilt binaries from the
+`cargo install cavs-cli cavs-server` (Rust 1.99.1+), or take the prebuilt binaries from the
 [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest).
 
 **1. (once) Create a signing key** so clients can verify your releases:

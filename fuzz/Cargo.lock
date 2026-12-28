@@ -69,7 +69,7 @@ checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
 name = "cavs-chunker"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "fastcdc",
  "rayon",
@@ -77,7 +77,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-format"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-hash",
  "cavs-store",
@@ -103,14 +103,14 @@ dependencies = [
 
 [[package]]
 name = "cavs-hash"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "blake3",
 ]
 
 [[package]]
 name = "cavs-manifest"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-format",
  "cavs-hash",
@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-proto"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-hash",
  "serde",
@@ -131,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-signature"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-hash",
  "thiserror",
@@ -139,7 +139,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-store"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-hash",
  "cavs-proto",

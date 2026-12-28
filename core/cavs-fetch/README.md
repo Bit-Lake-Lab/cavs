@@ -15,7 +15,7 @@ cavs-client`) or a language SDK ([npm](https://www.npmjs.com/package/@bitlakelab
 cavs-fetch = "2"
 ```
 
-Requires Rust 1.89 or newer. API reference: [docs.rs/cavs-fetch](https://docs.rs/cavs-fetch).
+Requires Rust 1.99.1 or newer. API reference: [docs.rs/cavs-fetch](https://docs.rs/cavs-fetch).
 
 ## Documentation
 
