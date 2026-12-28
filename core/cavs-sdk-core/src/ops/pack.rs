@@ -151,6 +151,26 @@ fn load_sign_key(path: &std::path::Path) -> Result<[u8; 32]> {
     Ok(secret)
 }
 
+/// The SHA-256 of `data` in hex, and what `work` returned. For a large input
+/// the digest runs on its own thread while `work` runs on this one.
+fn with_sha256<T>(data: &[u8], work: impl FnOnce() -> T) -> (String, T) {
+    use sha2::{Digest, Sha256};
+    let hex = || -> String {
+        Sha256::digest(data)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    if data.len() < 1 << 20 {
+        return (hex(), work());
+    }
+    std::thread::scope(|s| {
+        let digest = s.spawn(hex);
+        let out = work();
+        (digest.join().expect("hashing does not panic"), out)
+    })
+}
+
 pub fn run(ctx: &OpCtx, request: &Value) -> Result<Value> {
     let started = std::time::Instant::now();
     let req: PackDirectoryRequest = serde_json::from_value(request.clone())
@@ -219,19 +239,17 @@ pub fn run(ctx: &OpCtx, request: &Value) -> Result<Value> {
         // Mapped, not read: a large file is never held in memory whole.
         let data = FileBytes::open(&full)?;
         files += 1;
-        {
-            use sha2::{Digest, Sha256};
-            let digest = Sha256::digest(&data);
-            let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-            w.set_meta(&format!("sha256:{rel_str}"), &hex);
-        }
         w.set_meta(&format!("profile:{rel_str}"), label);
         if is_executable(&meta) {
             w.set_meta(&format!("exec:{rel_str}"), "1");
         }
 
-        let ranges = cavs_chunker::split(&data, mode);
-        let chunks = w.add_chunks_parallel(&data, &ranges)?;
+        let (digest, chunks) = with_sha256(&data, || {
+            let ranges = cavs_chunker::split(&data, mode);
+            w.add_chunks_parallel(&data, &ranges)
+        });
+        let chunks = chunks?;
+        w.set_meta(&format!("sha256:{rel_str}"), &digest);
         track_id += 1;
         w.add_track(TrackRecord {
             track_id,

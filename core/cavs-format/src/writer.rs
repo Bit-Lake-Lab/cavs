@@ -242,6 +242,10 @@ impl Writer {
             .collect();
         let prepared = prepared.map_err(FormatError::Zstd)?;
 
+        // The batch's stored bytes in order, written and hashed together once
+        // they are all here: BLAKE3 spreads one long input over every core,
+        // which it cannot do for a chunk at a time.
+        let mut section: Vec<u8> = Vec::new();
         for ((r, hash), comp) in ranges.iter().zip(hashes).zip(prepared) {
             let raw = &data[r.clone()];
             self.logical_raw += raw.len() as u64;
@@ -255,8 +259,7 @@ impl Writer {
                 Some((c, flags)) => (c, *flags),
                 None => (raw, 0),
             };
-            self.out.write_all(stored_slice)?;
-            self.data_hasher.update(stored_slice);
+            section.extend_from_slice(stored_slice);
             self.chunks.push(ChunkRecord {
                 hash,
                 data_offset: self.data_len,
@@ -267,6 +270,11 @@ impl Writer {
             self.data_len += stored_slice.len() as u64;
             out.push(interned.index());
         }
+        let (written, ()) = rayon::join(
+            || self.out.write_all(&section),
+            || self.data_hasher.update_parallel(&section),
+        );
+        written?;
         Ok(())
     }
 

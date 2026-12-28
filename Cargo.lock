@@ -348,6 +348,7 @@ name = "cavs-chunker"
 version = "2.2.1"
 dependencies = [
  "fastcdc",
+ "rayon",
 ]
 
 [[package]]

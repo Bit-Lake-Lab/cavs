@@ -94,18 +94,14 @@ pub fn pack_dir(input: &Path, output: &Path, opts: &PackDirOptions) -> Result<()
             FileBytes::open(&full).with_context(|| format!("cannot read {}", full.display()))?;
         files += 1;
         total_bytes += data.len() as u64;
-        {
-            use sha2::{Digest, Sha256};
-            let digest = Sha256::digest(&data);
-            let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-            w.set_meta(&format!("sha256:{rel_str}"), &hex);
-        }
         w.set_meta(&format!("profile:{rel_str}"), label);
         if is_executable(&meta) {
             w.set_meta(&format!("exec:{rel_str}"), "1");
         }
 
-        let chunks = add_chunked(&mut w, &data, mode)?;
+        let (digest, chunks) = crate::pack::with_sha256(&data, || add_chunked(&mut w, &data, mode));
+        let chunks = chunks?;
+        w.set_meta(&format!("sha256:{rel_str}"), &digest);
         track_id += 1;
         w.add_track(TrackRecord {
             track_id,

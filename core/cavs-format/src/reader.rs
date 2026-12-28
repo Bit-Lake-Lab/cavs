@@ -241,30 +241,73 @@ impl Reader {
     /// Read, decompress and verify one chunk payload.
     pub fn read_chunk(&mut self, index: u32) -> Result<Vec<u8>> {
         let (stored, flags, len_raw) = self.read_chunk_stored(index)?;
-        let mut raw = if flags & CHUNK_FLAG_ZSTD != 0 {
-            // len_raw was bounded by MAX_CHUNK_RAW in read_chunk_stored, so
-            // the decompression capacity hint is safe.
-            zstd::bulk::decompress(&stored, len_raw as usize).map_err(FormatError::Zstd)?
-        } else {
-            stored
-        };
-        if flags & crate::CHUNK_FLAG_BG4 != 0 {
-            raw = crate::bg4_ungroup(&raw);
+        let hash = &self.chunks[index as usize].hash;
+        decode_chunk(index, stored, flags, len_raw, hash)
+    }
+
+    /// Read, decompress and verify `indices` on every core, handing each
+    /// payload to `each` in the order given. Memory stays at one batch
+    /// ([`READ_BATCH_BYTES`] of payload) however many chunks are asked for.
+    pub fn for_each_chunk<E: From<FormatError>>(
+        &mut self,
+        indices: &[u32],
+        mut each: impl FnMut(u32, &[u8]) -> std::result::Result<(), E>,
+    ) -> std::result::Result<(), E> {
+        use rayon::prelude::*;
+        let mut rest = indices;
+        while !rest.is_empty() {
+            let mut bytes = 0u64;
+            let mut n = 0;
+            while n < rest.len() && (n == 0 || bytes < READ_BATCH_BYTES) {
+                bytes += self
+                    .chunks
+                    .get(rest[n] as usize)
+                    .ok_or(FormatError::ChunkIndexOutOfRange(rest[n]))?
+                    .len_raw as u64;
+                n += 1;
+            }
+            let (batch, tail) = rest.split_at(n);
+            rest = tail;
+            let stored = batch
+                .iter()
+                .map(|&i| self.read_chunk_stored(i))
+                .collect::<Result<Vec<_>>>()?;
+            let chunks = &self.chunks;
+            let raw = batch
+                .par_iter()
+                .zip(stored)
+                .map(|(&i, (stored, flags, len_raw))| {
+                    decode_chunk(i, stored, flags, len_raw, &chunks[i as usize].hash)
+                })
+                .collect::<Result<Vec<_>>>()?;
+            for (&i, raw) in batch.iter().zip(&raw) {
+                each(i, raw)?;
+            }
         }
-        let rec = &self.chunks[index as usize];
-        if raw.len() != len_raw as usize || hash_chunk(&raw) != rec.hash {
-            return Err(FormatError::ChunkHashMismatch { index });
-        }
-        Ok(raw)
+        Ok(())
     }
 
     /// Reconstruct a segment payload: ordered concatenation of its chunks.
     pub fn segment_bytes(&mut self, segment: &SegmentRecord) -> Result<Vec<u8>> {
         let mut out = Vec::new();
-        for &c in &segment.chunks {
-            out.extend_from_slice(&self.read_chunk(c)?);
-        }
+        self.write_segment(segment, &mut out)?;
         Ok(out)
+    }
+
+    /// [`Self::segment_bytes`], written to `out` as it is rebuilt instead of
+    /// held in memory. Returns the bytes written.
+    pub fn write_segment(
+        &mut self,
+        segment: &SegmentRecord,
+        out: &mut impl std::io::Write,
+    ) -> Result<u64> {
+        let mut written = 0u64;
+        self.for_each_chunk(&segment.chunks, |_, raw| {
+            out.write_all(raw)?;
+            written += raw.len() as u64;
+            Ok::<_, FormatError>(())
+        })?;
+        Ok(written)
     }
 
     /// Reconstruct a track's init payload (e.g. CMAF init segment).
@@ -315,9 +358,11 @@ impl Reader {
     /// integrity section, and the DATA section hash from the directory.
     pub fn verify(&mut self) -> Result<VerifyReport> {
         let mut bytes = 0u64;
-        for i in 0..self.chunks.len() as u32 {
-            bytes += self.read_chunk(i)?.len() as u64;
-        }
+        let all: Vec<u32> = (0..self.chunks.len() as u32).collect();
+        self.for_each_chunk(&all, |_, raw| {
+            bytes += raw.len() as u64;
+            Ok::<_, FormatError>(())
+        })?;
 
         let hashes: Vec<_> = self.chunks.iter().map(|c| c.hash).collect();
         if merkle_root(&hashes) != self.integrity.merkle_root
@@ -336,11 +381,11 @@ impl Reader {
         self.file.seek(SeekFrom::Start(self.data_offset))?;
         let mut hasher = Hasher::new();
         let mut remaining = self.data_len;
-        let mut buf = vec![0u8; 1 << 20];
+        let mut buf = vec![0u8; (8 << 20).min(self.data_len.max(1) as usize)];
         while remaining > 0 {
             let n = remaining.min(buf.len() as u64) as usize;
             self.file.read_exact(&mut buf[..n])?;
-            hasher.update(&buf[..n]);
+            hasher.update_parallel(&buf[..n]);
             remaining -= n as u64;
         }
         if hasher.finalize() != data_entry_hash {
@@ -354,6 +399,33 @@ impl Reader {
             data_section_ok: true,
         })
     }
+}
+
+/// Payload bytes [`Reader::for_each_chunk`] holds at once.
+const READ_BATCH_BYTES: u64 = 32 << 20;
+
+/// A chunk's payload from its stored bytes, checked against its identity.
+/// `len_raw` was bounded by `MAX_CHUNK_RAW` in `read_chunk_stored`, so it is
+/// safe as the decompression capacity.
+fn decode_chunk(
+    index: u32,
+    stored: Vec<u8>,
+    flags: u32,
+    len_raw: u32,
+    hash: &cavs_hash::ChunkHash,
+) -> Result<Vec<u8>> {
+    let mut raw = if flags & CHUNK_FLAG_ZSTD != 0 {
+        zstd::bulk::decompress(&stored, len_raw as usize).map_err(FormatError::Zstd)?
+    } else {
+        stored
+    };
+    if flags & crate::CHUNK_FLAG_BG4 != 0 {
+        raw = crate::bg4_ungroup(&raw);
+    }
+    if raw.len() != len_raw as usize || hash_chunk(&raw) != *hash {
+        return Err(FormatError::ChunkHashMismatch { index });
+    }
+    Ok(raw)
 }
 
 fn decode_tracks(buf: &[u8]) -> Result<Vec<TrackRecord>> {

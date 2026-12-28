@@ -6,6 +6,20 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Packing, unpacking and verifying use every core.** FastCDC is cut in parallel at exactly the
+  boundaries one pass makes, so nothing already published stops deduplicating. The whole-file
+  SHA-256 runs beside the chunking, and chunks are decoded and checked in parallel. On an 18-core
+  Apple M5 Pro with a 1.4 GB tarball: `cavs pack` 1.8 → 0.8 s, `cavs unpack` 2.7 → 1.2 s,
+  `cavs verify` 1.6 → 0.25 s. The SDKs' directory pack gets the same.
+- `cavs unpack` writes a raw file as it rebuilds it instead of holding it in memory.
+
+### Added
+
+- `cavs_format::Reader::for_each_chunk` and `write_segment`: read many chunks on every core, in
+  order, with bounded memory.
+
 ## [2.2.1] — Binaries that run on more systems
 
 ### Fixed
