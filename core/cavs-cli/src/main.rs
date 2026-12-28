@@ -1536,9 +1536,9 @@ enum StoreAction {
         dry_run: bool,
     },
     /// Rewrite packed chunks in a smaller form, for content that is read
-    /// less often than it costs to keep: zstd at a higher level, and JPEG
-    /// images without loss (about a fifth smaller, some 20 MB/s a core to
-    /// read back). Copy-on-write like `repack`; re-export affected assets
+    /// less often than it costs to keep: zstd at a higher level, JPEG images
+    /// without loss (about a fifth smaller, some 20 MB/s a core to read
+    /// back) and uncompressed audio with FLAC (a third to a half smaller). Copy-on-write like `repack`; re-export affected assets
     /// afterwards.
     Recompress {
         /// zstd level.
@@ -1547,6 +1547,9 @@ enum StoreAction {
         /// Leave JPEG images as they are.
         #[arg(long)]
         no_jpeg: bool,
+        /// Leave uncompressed audio to zstd.
+        #[arg(long)]
+        no_audio: bool,
         /// Measure and report only; write nothing.
         #[arg(long)]
         dry_run: bool,
@@ -1917,12 +1920,14 @@ fn main() -> Result<()> {
             StoreAction::Recompress {
                 level,
                 no_jpeg,
+                no_audio,
                 dry_run,
             } => store::recompress(
                 &dir,
                 &cavs_store::RecompressOptions {
                     zstd_level: level,
                     jpeg: !no_jpeg,
+                    audio: !no_audio,
                     dry_run,
                     ..Default::default()
                 },

@@ -4,6 +4,7 @@
 //! The packer uses it to deduplicate chunks at ingest time; a future
 //! server/client can reuse it for session `have-set` reconciliation and GC.
 
+pub mod audio;
 pub mod delta;
 mod global;
 pub mod jpeg;

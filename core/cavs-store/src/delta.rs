@@ -6,6 +6,7 @@
 //! bytes, which is also what makes the frame safe to use, since a wrong base
 //! rebuilds a chunk that fails its hash.
 
+use crate::audio::FLAG_AUDIO;
 use crate::jpeg::FLAG_JPEG;
 use crate::{Result, StoreError};
 use cavs_hash::ChunkHash;
@@ -116,11 +117,14 @@ pub fn decode_delta(stored: &[u8], base: &[u8], len_raw: u32) -> Result<Vec<u8>>
 }
 
 /// Decode a chunk that is not a delta: zstd, then the BG4 pretransform; or an
-/// image from its Lepton stream.
+/// image from its Lepton stream, or audio from its FLAC stream.
 pub fn decode_standalone(stored: Vec<u8>, flags: u32, len_raw: u32) -> Result<Vec<u8>> {
     check_len(len_raw)?;
     if flags == FLAG_JPEG {
         return crate::jpeg::decode(&stored, len_raw);
+    }
+    if flags == FLAG_AUDIO {
+        return crate::audio::decode(&stored, len_raw);
     }
     if flags & !(FLAG_ZSTD | FLAG_BG4) != 0 {
         return Err(StoreError::UnknownForm(flags));

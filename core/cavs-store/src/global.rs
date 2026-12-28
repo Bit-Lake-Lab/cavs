@@ -45,6 +45,7 @@
 //! range — see [`crate::packfile`]). A store never mixes semantics: the
 //! ledger records where each chunk lives, and reads follow the record.
 
+use crate::audio::FLAG_AUDIO;
 use crate::delta::{self, DeltaHeader, FLAG_BG4, FLAG_DELTA, FLAG_ZSTD};
 use crate::jpeg::FLAG_JPEG;
 use crate::packfile::{self, PackWriter, PREFERRED_PACK_SIZE};
@@ -1615,7 +1616,7 @@ impl GlobalStore {
     }
 
     /// Read a chunk in a form any client decodes, `(bytes, flags, len_raw)`:
-    /// as stored, or for a delta or a recompressed image, rebuilt.
+    /// as stored, or for a delta, a recompressed image or audio, rebuilt.
     pub fn read_chunk_standalone(&self, hash: &ChunkHash) -> Result<(Vec<u8>, u32, u32)> {
         let read = self.read_chunk_stored(hash)?;
         self.standalone(hash, read)
@@ -1626,7 +1627,7 @@ impl GlobalStore {
         hash: &ChunkHash,
         (stored, flags, len_raw): (Vec<u8>, u32, u32),
     ) -> Result<(Vec<u8>, u32, u32)> {
-        if flags & (FLAG_DELTA | FLAG_JPEG) == 0 {
+        if flags & (FLAG_DELTA | FLAG_JPEG | FLAG_AUDIO) == 0 {
             return Ok((stored, flags, len_raw));
         }
         let raw = self.read_chunk_raw(hash)?;
@@ -1663,7 +1664,7 @@ impl GlobalStore {
         if info.flags & FLAG_DELTA != 0 {
             info.len_stored = self.delta_header(hash, &info)?.standalone_len;
             info.flags &= !FLAG_DELTA;
-        } else if info.flags & FLAG_JPEG != 0 {
+        } else if info.flags & (FLAG_JPEG | FLAG_AUDIO) != 0 {
             info.len_stored = info.len_raw;
             info.flags = 0;
         }
@@ -1671,11 +1672,11 @@ impl GlobalStore {
     }
 
     /// Where a chunk physically lives, when it lives in a pack (manifest
-    /// location hints). `None` for a delta or a recompressed image: a client that
-    /// goes by these hints could not decode its bytes.
+    /// location hints). `None` for a delta, a recompressed image or audio: a client
+    /// that goes by these hints could not decode its bytes.
     pub fn chunk_location(&self, hash: &ChunkHash) -> Option<ChunkLocation> {
         let info = self.chunk_get(&to_hex(hash))?;
-        if info.flags & (FLAG_DELTA | FLAG_JPEG) != 0 {
+        if info.flags & (FLAG_DELTA | FLAG_JPEG | FLAG_AUDIO) != 0 {
             return None;
         }
         Some(ChunkLocation {

@@ -15,6 +15,8 @@ cavs-hash = { workspace = true, features = ["parallel"] }
 cavs-proto = { workspace = true }
 libc = "0.2"
 lepton_jpeg = { workspace = true }
+claxon = { workspace = true }
+libflac-rs = { workspace = true }
 rayon = { workspace = true }
 memmap2 = { workspace = true }
 serde = { workspace = true }

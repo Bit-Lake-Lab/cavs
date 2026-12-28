@@ -6,6 +6,18 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`cavs store recompress` codes uncompressed audio with FLAC**, given back bit for bit and checked
+  as it is written. PCM of 16 and 24 bits, mono or stereo, in either byte order; it is recognised by
+  its samples, so audio inside another container is found too.
+  66 WAV files, 120 MB: 112.0 → 50.7 MB of packs (108.4 with zstd alone), and a first install from a
+  static export downloads as much less. Reading back costs some 150 MB/s a core.
+  `--no-audio` leaves it to zstd; `cavs_store::audio` in the library, with
+  `RecompressOptions::audio` and `RecompressReport::audio_chunks`. As with images, a client older
+  than this release cannot fetch these chunks from a static export; `cavs-server` serves them to
+  any client.
+
 ## [2.3.0] — Smaller stores, faster packing, media
 
 ### Changed

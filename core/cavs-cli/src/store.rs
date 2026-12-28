@@ -127,12 +127,12 @@ pub fn export(store_dir: &Path, out: &Path, static_plans: bool) -> Result<()> {
 }
 
 /// Rewrite packed chunks in a smaller form (zstd at a higher level, JPEG
-/// images with Lepton).
+/// images with Lepton, uncompressed audio with FLAC).
 pub fn recompress(store_dir: &Path, opts: &cavs_store::RecompressOptions) -> Result<()> {
     let mut store = GlobalStore::open(store_dir)?;
     let r = store.recompress(opts, &|_| false)?;
     println!(
-        "{}: {} of {} chunks ({} images), {} -> {}",
+        "{}: {} of {} chunks ({} images, {} audio), {} -> {}",
         if opts.dry_run {
             "would recompress"
         } else {
@@ -141,6 +141,7 @@ pub fn recompress(store_dir: &Path, opts: &cavs_store::RecompressOptions) -> Res
         r.chunks_recompressed,
         r.chunks_examined,
         r.jpeg_chunks,
+        r.audio_chunks,
         human_bytes(r.bytes_before),
         human_bytes(r.bytes_after)
     );

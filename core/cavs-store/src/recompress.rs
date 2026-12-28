@@ -1,6 +1,7 @@
 //! Rewriting stored chunks in a smaller form, for content that is read less
 //! often than it costs to keep.
 
+use crate::audio::{self, FLAG_AUDIO};
 use crate::delta::{self, DeltaHeader, FLAG_BG4, FLAG_DELTA, FLAG_ZSTD};
 use crate::jpeg::{self, FLAG_JPEG};
 use crate::{GlobalStore, RepackPlan, Result, StoreError, StoreLayout};
@@ -17,6 +18,8 @@ pub struct RecompressOptions {
     pub min_saving_pct: u32,
     /// Code JPEG images with Lepton.
     pub jpeg: bool,
+    /// Code uncompressed audio with FLAC.
+    pub audio: bool,
     /// Measure, write nothing.
     pub dry_run: bool,
 }
@@ -27,6 +30,7 @@ impl Default for RecompressOptions {
             zstd_level: 19,
             min_saving_pct: 3,
             jpeg: true,
+            audio: true,
             dry_run: false,
         }
     }
@@ -39,6 +43,8 @@ pub struct RecompressReport {
     pub chunks_recompressed: u64,
     /// Of those, images now stored as Lepton streams.
     pub jpeg_chunks: u64,
+    /// Of those, audio now stored as FLAC streams.
+    pub audio_chunks: u64,
     /// Stored bytes of the recompressed chunks, before and after.
     pub bytes_before: u64,
     pub bytes_after: u64,
@@ -53,6 +59,7 @@ impl RecompressReport {
         self.chunks_examined += other.chunks_examined;
         self.chunks_recompressed += other.chunks_recompressed;
         self.jpeg_chunks += other.jpeg_chunks;
+        self.audio_chunks += other.audio_chunks;
         self.bytes_before += other.bytes_before;
         self.bytes_after += other.bytes_after;
         self.packs_rewritten += other.packs_rewritten;
@@ -85,13 +92,15 @@ type Form = (Vec<u8>, u32);
 
 impl GlobalStore {
     /// Rewrite packed chunks in a smaller form where there is one: zstd and
-    /// deltas at a higher level, JPEG images with Lepton. Chunks for which
-    /// `keep` is true stay as they are, as do forms this crate does not write.
+    /// deltas at a higher level, JPEG images with Lepton, uncompressed audio
+    /// with FLAC. Chunks for which `keep` is true stay as they are, as do
+    /// forms this crate does not write.
     ///
     /// Chunks keep their identity and are checked against it on the way. The
     /// old packs go to quarantine, as in [`Self::repack_run`]. Reading a
     /// chunk compressed at a higher zstd level costs the same; an image coded
-    /// with Lepton is decoded at some 20 MB/s a core.
+    /// with Lepton is decoded at some 20 MB/s a core, and audio coded with
+    /// FLAC some five times faster.
     ///
     /// A caller that shares the store with readers takes the three steps
     /// itself, and needs it exclusively only for the last:
@@ -172,6 +181,7 @@ impl GlobalStore {
         for (hash, (stored, flags)) in &forms {
             report.chunks_recompressed += 1;
             report.jpeg_chunks += (*flags == FLAG_JPEG) as u64;
+            report.audio_chunks += (*flags == FLAG_AUDIO) as u64;
             report.bytes_before += self.chunk_info(hash).map_or(0, |i| i.len_stored as u64);
             report.bytes_after += stored.len() as u64;
         }
@@ -224,6 +234,11 @@ impl GlobalStore {
         } else {
             (zstd::bulk::compress(&raw, opts.zstd_level)?, FLAG_ZSTD)
         };
+        // Nothing marks a chunk as audio, so it is tried against the other form.
+        let audio = (opts.audio && form.1 & (FLAG_DELTA | FLAG_JPEG) == 0)
+            .then(|| audio::encode(&raw, form.0.len().min(stored.len())))
+            .flatten();
+        let form = audio.map_or(form, |stream| (stream, FLAG_AUDIO));
         let most = stored.len() as u64 * (100 - opts.min_saving_pct.min(100) as u64);
         Ok((form.0.len() as u64 * 100 <= most).then_some(form))
     }
