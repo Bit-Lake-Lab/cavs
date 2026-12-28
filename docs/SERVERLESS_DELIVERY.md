@@ -50,6 +50,22 @@ nothing from 4.93 MB to 5.46 MB. Compressed or encrypted content gains nothing.
 
 `cavs-server` rebuilds a delta before sending it, so its clients need not know.
 
+### Recompressed chunks
+
+`cavs store recompress` may leave two more forms, each alone in `flags`:
+
+- **bit 12**, a JPEG image: a byte that says whether the image's two opening
+  bytes were added to code it, and a Lepton stream.
+- **bit 13**, uncompressed audio: a layout byte (bit 0, samples of 3 bytes
+  rather than 2; bit 1, two channels rather than one; bit 2, big-endian; bits 3
+  and up, how many bytes come before the first whole sample), a byte with the
+  length of the tail, the bytes before the first sample, the tail, and a FLAC
+  stream with no metadata but STREAMINFO. The chunk is the first bytes, the
+  samples and the tail, in that order.
+
+Both are checked against the chunk's hash, and `cavs-server` rebuilds them for
+its clients too. A client that does not know a bit has to refuse the chunk.
+
 ## Publish
 
 ```sh
