@@ -1563,13 +1563,18 @@ impl GlobalStore {
     }
 
     /// Every chunk needed to rebuild `hashes` that is not among them: the
-    /// bases of their deltas, and of those, down to standalone chunks.
+    /// bases of their deltas, and of those, down to standalone chunks. Hashes
+    /// the store does not hold are passed over.
     pub fn delta_bases(&self, hashes: &[ChunkHash]) -> Result<Vec<ChunkHash>> {
         let mut seen: HashSet<ChunkHash> = hashes.iter().copied().collect();
         let mut bases = Vec::new();
         let mut todo = hashes.to_vec();
         while let Some(hash) = todo.pop() {
-            if let Some((base, _)) = self.chunk_base(&hash)? {
+            let base = match self.chunk_base(&hash) {
+                Err(StoreError::MissingChunk(_)) => None,
+                base => base?,
+            };
+            if let Some((base, _)) = base {
                 if seen.insert(base) {
                     bases.push(base);
                     todo.push(base);

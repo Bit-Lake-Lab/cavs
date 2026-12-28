@@ -18,7 +18,7 @@ pub use global::{
     GlobalStore, IndexReport, NewChunk, PackFragmentation, PutStats, RepackOutcome, RepackPlan,
     Result, StoreError, StoreLayout, StoreSegment, StoreStats, StoreTrack, JOURNAL_MIN_BYTES,
 };
-pub use recompress::{RecompressOptions, RecompressReport};
+pub use recompress::{RecompressGroup, RecompressOptions, RecompressReport, Recompressed};
 pub use sync::SyncMode;
 
 use cavs_hash::ChunkHash;
