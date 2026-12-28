@@ -15,7 +15,7 @@ cavs-client`) or a language SDK ([npm](https://www.npmjs.com/package/@bitlakelab
 cavs-signature = "2"
 ```
 
-Requires Rust 1.89 or newer. API reference: [docs.rs/cavs-signature](https://docs.rs/cavs-signature).
+Requires Rust 1.99.1 or newer. API reference: [docs.rs/cavs-signature](https://docs.rs/cavs-signature).
 
 ## Documentation
 

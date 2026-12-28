@@ -16,7 +16,7 @@ Docs: [bitlakelab.com/cavs/sdk-go](https://bitlakelab.com/cavs/sdk-go).
 ## Install
 
 ```sh
-go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2@v2.2.1
+go get github.com/Bit-Lake-Lab/cavs/sdks/go/v2@v2.3.0
 ```
 
 ```go
@@ -24,7 +24,7 @@ import "github.com/Bit-Lake-Lab/cavs/sdks/go/v2/cavs"
 ```
 
 The module ships the C header but not the native library. Download
-`cavs-sdk-native-v2.2.1-<target>` from the [release](https://github.com/Bit-Lake-Lab/cavs/releases/tag/v2.2.1)
+`cavs-sdk-native-v2.3.0-<target>` from the [release](https://github.com/Bit-Lake-Lab/cavs/releases/tag/v2.3.0)
 (Linux needs glibc 2.28+), extract it, and point cgo at it:
 
 ```sh
@@ -36,7 +36,7 @@ from 2.2.1 it ships with that install name.)
 
 ## Building the native library
 
-From a source checkout of this directory (needs Rust 1.89+):
+From a source checkout of this directory (needs Rust 1.99.1+):
 
 ```sh
 make native   # builds cavs-ffi (release) and stages the lib + header

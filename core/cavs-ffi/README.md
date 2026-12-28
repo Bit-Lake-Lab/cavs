@@ -17,7 +17,7 @@ cavs-client`) or a language SDK ([npm](https://www.npmjs.com/package/@bitlakelab
 cavs-ffi = "2"
 ```
 
-Requires Rust 1.89 or newer. API reference: [docs.rs/cavs-ffi](https://docs.rs/cavs-ffi).
+Requires Rust 1.99.1 or newer. API reference: [docs.rs/cavs-ffi](https://docs.rs/cavs-ffi).
 
 ## Documentation
 

@@ -15,7 +15,7 @@ cavs-client`) or a language SDK ([npm](https://www.npmjs.com/package/@bitlakelab
 cavs-workspace = "2"
 ```
 
-Requires Rust 1.89 or newer. API reference: [docs.rs/cavs-workspace](https://docs.rs/cavs-workspace).
+Requires Rust 1.99.1 or newer. API reference: [docs.rs/cavs-workspace](https://docs.rs/cavs-workspace).
 
 ## Documentation
 

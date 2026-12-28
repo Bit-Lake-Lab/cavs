@@ -482,7 +482,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-analyzer"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "anyhow",
  "cavs-chunker",
@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-chunker"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "fastcdc",
  "rayon",
@@ -502,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-desktop"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "axum",
  "cavs-sdk-core",
@@ -523,7 +523,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-fetch"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "anyhow",
  "cavs-hash",
@@ -541,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-format"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-hash",
  "cavs-store",
@@ -553,14 +553,14 @@ dependencies = [
 
 [[package]]
 name = "cavs-hash"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "blake3",
 ]
 
 [[package]]
 name = "cavs-manifest"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-format",
  "cavs-hash",
@@ -572,7 +572,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-plan"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-hash",
  "cavs-proto",
@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-proto"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-hash",
  "serde",
@@ -594,7 +594,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-sdk-core"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "anyhow",
  "cavs-analyzer",
@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-signature"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-hash",
  "thiserror 2.0.24",
@@ -624,7 +624,7 @@ dependencies = [
 
 [[package]]
 name = "cavs-store"
-version = "2.2.1"
+version = "2.3.0"
 dependencies = [
  "cavs-hash",
  "cavs-proto",

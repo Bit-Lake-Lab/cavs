@@ -13,7 +13,7 @@
 
 **Website:** [bitlakelab.com/cavs](https://bitlakelab.com/cavs) — benchmarks, the Try CAVS guide, the products and the changelog.
 
-**Get it** — **Core / CLI:** `cargo install cavs-cli cavs-server cavs-client` (Rust 1.89+) or [prebuilt binaries](https://github.com/Bit-Lake-Lab/cavs/releases/latest) for Linux x64/arm64 (glibc 2.28+), macOS x64/arm64 and Windows x64 · **SDKs:** [npm](https://www.npmjs.com/package/@bitlakelab/cav-core) · [Maven Central](https://central.sonatype.com/artifact/com.bitlakelab/cav-core) · [pkg.go.dev](https://pkg.go.dev/github.com/Bit-Lake-Lab/cavs/sdks/go/v2) · **Engine plugins (Godot, Unity, Unreal):** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins) · **Desktop (Windows / macOS / Linux):** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=desktop)
+**Get it** — **Core / CLI:** `cargo install cavs-cli cavs-server cavs-client` (Rust 1.99.1+) or [prebuilt binaries](https://github.com/Bit-Lake-Lab/cavs/releases/latest) for Linux x64/arm64 (glibc 2.28+), macOS x64/arm64 and Windows x64 · **SDKs:** [npm](https://www.npmjs.com/package/@bitlakelab/cav-core) · [Maven Central](https://central.sonatype.com/artifact/com.bitlakelab/cav-core) · [pkg.go.dev](https://pkg.go.dev/github.com/Bit-Lake-Lab/cavs/sdks/go/v2) · **Engine plugins (Godot, Unity, Unreal):** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=plugins) · **Desktop (Windows / macOS / Linux):** [download](https://github.com/Bit-Lake-Lab/cavs/releases?q=desktop)
 
 The core and the SDKs share a version (the SDKs bind the core through a C ABI); the engine plugins and the desktop app version independently. See [RELEASING.md](docs/RELEASING.md) for how the release trains work.
 
@@ -191,7 +191,7 @@ the paper, [`docs/PAPER.md`](docs/PAPER.md).
 
 ### Prerequisites
 
-- **Rust 1.89 or newer** (the workspace `rust-version`) — install via [rustup](https://rustup.rs). No other
+- **Rust 1.99.1 or newer** (the workspace `rust-version`) — install via [rustup](https://rustup.rs). No other
   dependency is needed for the generic file/build (`--raw`) path.
 - **ffmpeg** on `PATH` — only for the optional video packaging mode.
 - **Godot 4** — only if you use the Godot plugin.
@@ -553,7 +553,7 @@ fmt.Println(preview.RecommendedRoute)
 ```
 
 ```kotlin
-// Kotlin/JVM — com.bitlakelab:cav-core:2.2.1  (Java 22+)
+// Kotlin/JVM — com.bitlakelab:cav-core:2.3.0  (Java 22+)
 CavsClient.create().use { cavs ->
     val preview = cavs.preview(PreviewRequest(oldPath = "Build_v1", newPath = "Build_v2"))
     println(preview.recommendedRoute)

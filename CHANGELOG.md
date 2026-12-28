@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.3.0] — Smaller stores, faster packing, media
+
 ### Changed
 
 - **Packing, unpacking and verifying use every core.** FastCDC is cut in parallel at exactly the
@@ -14,6 +16,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Apple M5 Pro with a 1.4 GB tarball: `cavs pack` 1.8 → 0.8 s, `cavs unpack` 2.7 → 1.2 s,
   `cavs verify` 1.6 → 0.25 s. The SDKs' directory pack gets the same.
 - `cavs unpack` writes a raw file as it rebuilds it instead of holding it in memory.
+- The Rust crates need Rust 1.99.1 (was 1.89).
 
 ### Added
 
@@ -48,13 +51,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `cavs_format::Reader::for_each_chunk` and `write_segment`: read many chunks on every core, in
   order, with bounded memory.
 
-### Changed
-
-- The Rust crates need Rust 1.99.1 (was 1.89).
-
 ### Fixed
 
 - `cavs-fetch` retries a failed metadata request, and a range up to three times instead of once.
+
+**Engine plugins 0.4.0** and **Desktop 1.4.0** carry this core, so they can fetch what it publishes.
 
 ## [2.2.1] — Binaries that run on more systems
 

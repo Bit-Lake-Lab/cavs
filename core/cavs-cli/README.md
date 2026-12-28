@@ -7,7 +7,7 @@ manages the global content-addressable store.
 ## Install
 
 ```sh
-cargo install cavs-cli   # installs the `cavs` binary; Rust 1.89+
+cargo install cavs-cli   # installs the `cavs` binary; Rust 1.99.1+
 ```
 
 Prebuilt binaries: [latest release](https://github.com/Bit-Lake-Lab/cavs/releases/latest).

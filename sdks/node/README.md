@@ -6,7 +6,7 @@ does not shell out to the CLI.
 
 **Requirements:** Node.js 22+. Prebuilt native libraries for macOS arm64/x64, Linux x64/arm64
 (glibc 2.28+) and Windows x64. Other platforms (Alpine/musl, Windows arm64) need a source build
-(Rust 1.89+) and `CAVS_SDK_LIBRARY`.
+(Rust 1.99.1+) and `CAVS_SDK_LIBRARY`.
 
 Docs: [bitlakelab.com/cavs/sdk-node](https://bitlakelab.com/cavs/sdk-node).
 
