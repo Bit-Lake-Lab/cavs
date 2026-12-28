@@ -49,7 +49,32 @@ type Piece = (Range<usize>, Option<(u32, u32)>);
 
 /// Whether `data` starts like a container [`split_media`] can read.
 pub fn is_media(data: &[u8]) -> bool {
-    is_mp4(data) || data.starts_with(&EBML_MAGIC)
+    is_mp4(data) || data.starts_with(&EBML_MAGIC) || data.starts_with(&JPEG_MAGIC)
+}
+
+const JPEG_MAGIC: [u8; 3] = [0xff, 0xd8, 0xff];
+/// A larger image is chunked by content.
+const MAX_IMAGE: usize = 64 << 20;
+
+/// A JPEG as its metadata and its image. Cutting inside the image would find
+/// nothing to share, since an edit codes all of it again, and a store can
+/// recompress it only whole; an edit to the metadata leaves it alone.
+fn split_jpeg(d: &[u8]) -> Option<Vec<Range<usize>>> {
+    let mut at = 2;
+    // Application segments and comments.
+    while let Some([0xff, 0xe0..=0xef | 0xfe, hi, lo]) = d.get(at..at + 4) {
+        at += 2 + u16::from_be_bytes([*hi, *lo]) as usize;
+    }
+    if at >= d.len() || d.len() - at > MAX_IMAGE {
+        return None;
+    }
+    let head = if at < SMALL { 0 } else { at };
+    Some(
+        [0..head, head..d.len()]
+            .into_iter()
+            .filter(|r| !r.is_empty())
+            .collect(),
+    )
 }
 
 fn is_mp4(data: &[u8]) -> bool {
@@ -57,8 +82,9 @@ fn is_mp4(data: &[u8]) -> bool {
         .is_some_and(|t| matches!(t, b"ftyp" | b"styp" | b"moov" | b"moof"))
 }
 
-/// Cut a video or audio container at its samples. `None` when `data` is not a
-/// container this module reads, or its index leads to no samples: the caller
+/// Cut a video or audio container at its samples, and a JPEG between its
+/// metadata and its image. `None` when `data` is not a
+/// file this module reads, or its index leads to no samples: the caller
 /// then chunks it like anything else.
 ///
 /// Ranges are contiguous, non-overlapping and cover the whole input.
@@ -67,6 +93,8 @@ pub fn split_media(data: &[u8]) -> Option<Vec<Range<usize>>> {
         mp4_samples(data)
     } else if data.starts_with(&EBML_MAGIC) {
         matroska_samples(data)
+    } else if data.starts_with(&JPEG_MAGIC) {
+        return split_jpeg(data);
     } else {
         return None;
     };
@@ -722,6 +750,30 @@ mod tests {
         let ranges = split_media(d).expect("a container");
         covers(d, &ranges);
         ranges
+    }
+
+    #[test]
+    fn a_jpeg_is_cut_between_its_metadata_and_its_image() {
+        let jpeg = |meta: usize, tail: usize| {
+            let mut d = vec![0xff, 0xd8, 0xff, 0xe1];
+            d.extend_from_slice(&((meta + 2) as u16).to_be_bytes());
+            d.resize(d.len() + meta, 7);
+            let at = d.len();
+            d.extend_from_slice(&[0xff, 0xdb]);
+            d.resize(d.len() + tail, 9);
+            (d, at)
+        };
+        let (a, cut) = jpeg(5000, 300_000);
+        assert_eq!(split_media(&a), Some(vec![0..cut, cut..a.len()]));
+        let (b, cut_b) = jpeg(9000, 300_000);
+        assert_eq!(a[cut..], b[split_media(&b).unwrap()[1].clone()]);
+        assert_eq!(cut_b, split_media(&b).unwrap()[1].start);
+        let (small, _) = jpeg(20, 4000);
+        assert_eq!(split_media(&small).unwrap().len(), 1);
+        for cut in 3..200 {
+            split_media(&a[..cut]);
+        }
+        assert_eq!(split_media(&[0xff, 0xd8, 0xff]).map_or(0, |r| r.len()), 1);
     }
 
     #[test]
