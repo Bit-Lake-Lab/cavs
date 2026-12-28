@@ -38,6 +38,9 @@ pub enum ChunkProfile {
     FastCdc64KN3,
     /// `fastcdc-128k` sizes with normalization level 3 (1.4.0).
     FastCdc128KN3,
+    /// Video and audio containers cut at their samples (2.3.0). Not in
+    /// [`ChunkProfile::ALL`]: it is chosen by what the payload is, not swept.
+    Media,
 }
 
 impl ChunkProfile {
@@ -66,23 +69,25 @@ impl ChunkProfile {
             ChunkProfile::FastCdc256K => "fastcdc-256k",
             ChunkProfile::FastCdc64KN3 => "fastcdc-64k-n3",
             ChunkProfile::FastCdc128KN3 => "fastcdc-128k-n3",
+            ChunkProfile::Media => "media",
         }
     }
 
     pub fn parse(s: &str) -> Result<ChunkProfile> {
-        for p in ChunkProfile::ALL {
+        for p in ChunkProfile::ALL.into_iter().chain([ChunkProfile::Media]) {
             if p.label() == s {
                 return Ok(p);
             }
         }
         bail!(
-            "unknown profile '{s}' (expected one of: {})",
+            "unknown profile '{s}' (expected one of: {}, media)",
             ChunkProfile::ALL.map(|p| p.label()).join(", ")
         );
     }
 
     pub fn to_mode(self) -> ChunkMode {
         match self {
+            ChunkProfile::Media => ChunkMode::Media,
             ChunkProfile::Fixed256K => ChunkMode::Fixed { size: 256 * 1024 },
             ChunkProfile::Fixed512K => ChunkMode::Fixed { size: 512 * 1024 },
             ChunkProfile::Fixed1M => ChunkMode::Fixed { size: 1024 * 1024 },

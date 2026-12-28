@@ -17,6 +17,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Video and audio files are cut per track** (the `media` profile). In an MP4, MOV, Matroska or
+  WebM file, chunks end where samples end and hold one track, so replacing the soundtrack or
+  changing the container no longer touches the video's chunks. The cuts are ordinary chunks:
+  formats, servers and clients do not change. Used by default, and by `auto`, in `cavs pack --raw`,
+  `cavs pack-dir`, the SDKs and the Git LFS agent; any other profile can still be forced. Measured
+  on a 116 MB 1080p trailer, new bytes against the original: another soundtrack 77% → 0.9%,
+  remuxed to MKV 77% → 1.2%, fragmented 78% → 2.7%. At low bitrates the gain is smaller (1.5 Mbit/s
+  720p: another soundtrack 99.6% → 10.7%, fragmented 100% → 86%) and the manifest grows (0.9% of
+  the file). A re-encoded video still shares nothing.
 - `cavs_format::Reader::for_each_chunk` and `write_segment`: read many chunks on every core, in
   order, with bounded memory.
 

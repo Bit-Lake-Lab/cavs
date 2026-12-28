@@ -85,6 +85,7 @@ pub fn parse_profile(label: &str) -> Result<(ChunkMode, &'static str)> {
             cdc(32, 128, 512, cavs_chunker::NORM_TIGHT),
             "fastcdc-128k-n3",
         ),
+        "media" => (ChunkMode::Media, "media"),
         "fixed-256k" => (ChunkMode::Fixed { size: 256 * 1024 }, "fixed-256k"),
         "fixed-512k" => (ChunkMode::Fixed { size: 512 * 1024 }, "fixed-512k"),
         "fixed-1m" => (ChunkMode::Fixed { size: 1024 * 1024 }, "fixed-1m"),
@@ -156,7 +157,11 @@ pub fn handle(
     // Resolve `--profile auto` per file, by size (see auto_profile).
     let mut eff = cfg.clone();
     if cfg.auto {
-        let picked = auto_profile(size);
+        let picked = if starts_like_media(src)? {
+            "media"
+        } else {
+            auto_profile(size)
+        };
         let (mode, label) = parse_profile(picked)?;
         eff.mode = mode;
         eff.profile_label = label;
@@ -201,6 +206,17 @@ pub fn handle(
     //    of per-object re-copies of the still-growing ingest pack.
     write.pending_exports.push(oid.to_string());
     Ok(stats)
+}
+
+/// Whether the file is a video or audio container, from its first bytes.
+fn starts_like_media(src: &Path) -> Result<bool> {
+    use std::io::Read as _;
+    let mut head = Vec::with_capacity(16);
+    std::fs::File::open(src)
+        .with_context(|| format!("cannot open LFS object {}", src.display()))?
+        .take(16)
+        .read_to_end(&mut head)?;
+    Ok(cavs_chunker::is_media(&head))
 }
 
 /// Pack a single file as one raw data track into `dst`.

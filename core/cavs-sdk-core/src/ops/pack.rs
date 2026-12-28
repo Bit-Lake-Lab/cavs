@@ -108,6 +108,7 @@ fn parse_profile(label: &str) -> Result<(ChunkMode, &'static str)> {
             },
             "fastcdc-128k-n3",
         ),
+        "media" => (ChunkMode::Media, "media"),
         "fixed-256k" => (ChunkMode::Fixed { size: 256 * 1024 }, "fixed-256k"),
         "fixed-512k" => (ChunkMode::Fixed { size: 512 * 1024 }, "fixed-512k"),
         "fixed-1m" => (ChunkMode::Fixed { size: 1024 * 1024 }, "fixed-1m"),
@@ -178,7 +179,7 @@ pub fn run(ctx: &OpCtx, request: &Value) -> Result<Value> {
     if !req.input_dir.is_dir() {
         return Err(SdkError::PathNotFound(req.input_dir.clone()));
     }
-    let (mode, label) = parse_profile(&req.profile)?;
+    let (dir_mode, dir_label) = parse_profile(&req.profile)?;
     let (compress, zstd_level) = parse_compression(&req.compression)?;
     let sign_key = req
         .sign_key_path
@@ -239,6 +240,11 @@ pub fn run(ctx: &OpCtx, request: &Value) -> Result<Value> {
         // Mapped, not read: a large file is never held in memory whole.
         let data = FileBytes::open(&full)?;
         files += 1;
+        let (mode, label) = if req.profile == "auto" && cavs_chunker::is_media(&data) {
+            (ChunkMode::Media, "media")
+        } else {
+            (dir_mode, dir_label)
+        };
         w.set_meta(&format!("profile:{rel_str}"), label);
         if is_executable(&meta) {
             w.set_meta(&format!("exec:{rel_str}"), "1");
@@ -295,7 +301,7 @@ pub fn run(ctx: &OpCtx, request: &Value) -> Result<Value> {
         "filesPacked": files,
         "entriesIgnored": ignored,
         "signed": sign_key.is_some(),
-        "profile": label,
+        "profile": dir_label,
         "elapsedMs": started.elapsed().as_millis() as u64,
     }))
 }

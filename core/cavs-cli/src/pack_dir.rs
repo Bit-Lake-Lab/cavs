@@ -39,7 +39,8 @@ pub fn pack_dir(input: &Path, output: &Path, opts: &PackDirOptions) -> Result<()
     if !input.is_dir() {
         bail!("{} is not a directory", input.display());
     }
-    let (mode, label) = match opts.profile.as_deref() {
+    let auto = matches!(opts.profile.as_deref(), None | Some("auto"));
+    let (dir_mode, dir_label) = match opts.profile.as_deref() {
         None | Some("auto") => (ChunkProfile::FastCdc64K.to_mode(), "fastcdc-64k"),
         Some(other) => {
             let p = ChunkProfile::parse(other)?;
@@ -94,6 +95,11 @@ pub fn pack_dir(input: &Path, output: &Path, opts: &PackDirOptions) -> Result<()
             FileBytes::open(&full).with_context(|| format!("cannot read {}", full.display()))?;
         files += 1;
         total_bytes += data.len() as u64;
+        let (mode, label) = if auto && cavs_chunker::is_media(&data) {
+            (ChunkProfile::Media.to_mode(), ChunkProfile::Media.label())
+        } else {
+            (dir_mode, dir_label)
+        };
         w.set_meta(&format!("profile:{rel_str}"), label);
         if is_executable(&meta) {
             w.set_meta(&format!("exec:{rel_str}"), "1");
@@ -127,7 +133,7 @@ pub fn pack_dir(input: &Path, output: &Path, opts: &PackDirOptions) -> Result<()
         bail!("{} contains no files", input.display());
     }
     eprintln!(
-        "[pack-dir] {files} files, {total_bytes} bytes, profile {label}{}",
+        "[pack-dir] {files} files, {total_bytes} bytes, profile {dir_label}{}",
         if ignored > 0 {
             format!(" ({ignored} entries ignored)")
         } else {

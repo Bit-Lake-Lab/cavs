@@ -10,6 +10,9 @@
 
 use std::ops::Range;
 
+mod media;
+pub use media::{is_media, split_media};
+
 /// FastCDC chunk-size normalization level (see the FastCDC 2020 paper).
 /// Higher levels concentrate chunk sizes around `avg` — level 3 measured
 /// ~20% smaller update payloads on real builds for the small profiles —
@@ -37,6 +40,10 @@ pub enum ChunkMode {
         max: usize,
         norm: u8,
     },
+    /// Cut a video or audio container at its samples ([`split_media`]), so an
+    /// edit to one track leaves the others' chunks alone. Anything that is not
+    /// such a container is cut like [`ChunkMode::asset_default`].
+    Media,
 }
 
 impl ChunkMode {
@@ -89,6 +96,9 @@ pub fn split(input: &[u8], mode: ChunkMode) -> Vec<Range<usize>> {
                 off = end;
             }
             out
+        }
+        ChunkMode::Media => {
+            split_media(input).unwrap_or_else(|| split(input, ChunkMode::asset_default()))
         }
         ChunkMode::Cdc {
             min,

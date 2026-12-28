@@ -9,6 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+cavs-chunker = { path = "../core/cavs-chunker" }
 cavs-manifest = { path = "../core/cavs-manifest" }
 cavs-store = { path = "../core/cavs-store" }
 cavs-format = { path = "../core/cavs-format" }
@@ -60,6 +61,13 @@ bench = false
 [[bin]]
 name = "fuzz_signature_decode"
 path = "fuzz_targets/fuzz_signature_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_media_split"
+path = "fuzz_targets/fuzz_media_split.rs"
 test = false
 doc = false
 bench = false

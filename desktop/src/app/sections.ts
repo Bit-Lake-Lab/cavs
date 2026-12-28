@@ -92,6 +92,7 @@ const PROFILE_OPTIONS = [
   { value: "fastcdc-64k-n3", label: "FastCDC 64k · norm-3 (tighter, new streams)" },
   { value: "fastcdc-128k-n3", label: "FastCDC 128k · norm-3 (tighter, new streams)" },
   { value: "fastcdc-256k", label: "FastCDC 256k" },
+  { value: "media", label: "Media (video and audio, cut per track)" },
 ];
 
 // Values must be the SDK's `zstd-<level>` / `none` strings.
