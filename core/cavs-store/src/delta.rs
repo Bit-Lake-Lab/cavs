@@ -151,3 +151,66 @@ fn window_log(base_len: usize, raw_len: usize) -> u32 {
     let need = (base_len + raw_len).max(1 << 10) as u64;
     (u64::BITS - (need - 1).leading_zeros()).clamp(10, 31)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_delta_decodes_against_its_base_and_only_its_base() {
+        let base: Vec<u8> = (0..200_000u32)
+            .flat_map(|i| (i / 7).to_le_bytes())
+            .collect();
+        let mut raw = base.clone();
+        raw[123_456..123_470].copy_from_slice(b"an edited line");
+        raw.extend_from_slice(b"and a tail the base never had");
+        let header = DeltaHeader {
+            base: [9u8; 32],
+            depth: 3,
+            standalone_len: 1234,
+        };
+        let stored = encode_delta(&raw, &base, header, 3).unwrap();
+        assert_eq!(DeltaHeader::parse(&stored).unwrap(), header);
+        let plain = zstd::bulk::compress(&raw, 3).unwrap();
+        assert!(stored.len() * 4 < plain.len());
+        assert_eq!(decode_delta(&stored, &base, raw.len() as u32).unwrap(), raw);
+        // A base that differs only where the frame never looks could give the
+        // chunk back: the hash is what catches a wrong base, not the frame.
+        let other: Vec<u8> = base.iter().map(|b| b ^ 0x5a).collect();
+        assert_ne!(
+            decode_delta(&stored, &other, raw.len() as u32).ok(),
+            Some(raw.clone())
+        );
+        assert!(decode_delta(&stored, &base, raw.len() as u32 - 1).is_err());
+        assert!(decode_standalone(stored.clone(), FLAG_DELTA, raw.len() as u32).is_err());
+        assert!(DeltaHeader::parse(&stored[..20]).is_err());
+    }
+
+    /// Any value, any base, any lengths: the delta gives it back.
+    #[test]
+    fn any_delta_round_trips() {
+        let mut seed = 7u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for round in 0..200u64 {
+            let mut bytes = |spread: u64| -> Vec<u8> {
+                let len = next() % 6000 * (round % 4) / 3;
+                (0..len).map(|_| (next() % spread) as u8).collect()
+            };
+            let base = bytes(4);
+            let mut raw = bytes(200);
+            raw.extend_from_slice(&base[base.len() / 3..]);
+            let header = DeltaHeader {
+                base: [1u8; 32],
+                depth: 1 + (round % 255) as u8,
+                standalone_len: 7,
+            };
+            let stored = encode_delta(&raw, &base, header, 1).unwrap();
+            assert_eq!(decode_delta(&stored, &base, raw.len() as u32).unwrap(), raw);
+        }
+    }
+}
