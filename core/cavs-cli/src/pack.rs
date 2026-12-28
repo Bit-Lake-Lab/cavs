@@ -93,6 +93,15 @@ fn resolve_raw_mode(
     data: &[u8],
     opts: &PackOptions,
 ) -> Result<(ChunkMode, Option<&'static str>, Option<&'static str>)> {
+    // A container's own samples beat any profile measured on its bytes, so
+    // neither the default nor `auto` sweeps one. An explicit choice stands.
+    let chosen = opts.profile.as_deref().is_some_and(|p| p != "auto")
+        || (opts.profile.is_none() && (opts.mode.is_some() || opts.chunk_size.is_some()));
+    if !chosen && cavs_chunker::is_media(data) {
+        let p = ChunkProfile::Media;
+        let kind = classify::classify(input, data).kind;
+        return Ok((p.to_mode(), Some(p.label()), Some(kind.label())));
+    }
     let Some(profile_arg) = opts.profile.as_deref() else {
         return Ok((opts.asset_mode(), None, None));
     };

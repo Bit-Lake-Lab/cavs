@@ -43,6 +43,7 @@ pub struct HybridOpts {
 /// chunks hash-identical to manifest chunks.
 pub fn mode_from_profile_label(label: Option<&str>) -> ChunkMode {
     match label {
+        Some("media") => ChunkMode::Media,
         Some("fixed-256k") => ChunkMode::Fixed { size: 256 * 1024 },
         Some("fixed-512k") => ChunkMode::Fixed { size: 512 * 1024 },
         Some("fixed-1m") => ChunkMode::Fixed { size: 1024 * 1024 },
