@@ -35,7 +35,8 @@ enum ChunkSource {
 type StoredBatch = (Vec<(Vec<u8>, u32, u32)>, cavs_store::CoalesceStats);
 
 impl ChunkSource {
-    /// Chunk as stored (possibly zstd), for wire passthrough.
+    /// Chunk as stored (possibly zstd), for wire passthrough. A delta is
+    /// rebuilt: what goes on the wire needs no other chunk.
     fn read_stored(&self, idx: u32) -> std::result::Result<(Vec<u8>, u32, u32), String> {
         match self {
             ChunkSource::File(r) => r
@@ -48,7 +49,7 @@ impl ChunkSource {
                 store
                     .lock()
                     .unwrap()
-                    .read_chunk_stored(hash)
+                    .read_chunk_standalone(hash)
                     .map_err(|e| format!("chunk {idx}: {e}"))
             }
         }
@@ -76,7 +77,7 @@ impl ChunkSource {
                 store
                     .lock()
                     .unwrap()
-                    .read_chunks_stored_batch(&batch)
+                    .read_chunks_standalone_batch(&batch)
                     .map_err(|e| format!("batch read: {e}"))
             }
         }
@@ -292,7 +293,7 @@ impl AppState {
                     let hash = from_hex(hex)
                         .ok_or_else(|| anyhow::anyhow!("bad hash in {name}: {hex}"))?;
                     let info = guard
-                        .chunk_info(&hash)
+                        .standalone_info(&hash)?
                         .ok_or_else(|| anyhow::anyhow!("{name} references missing chunk {hex}"))?;
                     chunk_meta.push((hash, info.len_raw, info.len_stored, info.flags));
                     hashes.push(hash);

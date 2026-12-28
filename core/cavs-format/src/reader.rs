@@ -402,7 +402,7 @@ impl Reader {
 }
 
 /// Payload bytes [`Reader::for_each_chunk`] holds at once.
-const READ_BATCH_BYTES: u64 = 32 << 20;
+pub(crate) const READ_BATCH_BYTES: u64 = 32 << 20;
 
 /// A chunk's payload from its stored bytes, checked against its identity.
 /// `len_raw` was bounded by `MAX_CHUNK_RAW` in `read_chunk_stored`, so it is

@@ -35,8 +35,9 @@ pub fn add(
         stats.chunks - stats.new_chunks
     );
     println!(
-        "new data: {} written to store",
-        human_bytes(stats.new_bytes)
+        "new data: {} written to store ({} chunks as deltas)",
+        human_bytes(stats.new_bytes),
+        stats.delta_chunks
     );
     print_stats(&store);
     Ok(())

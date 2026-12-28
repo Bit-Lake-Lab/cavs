@@ -36,6 +36,32 @@ pub fn http_agent() -> ureq::Agent {
         .new_agent()
 }
 
+/// Try a metadata request up to four times, 250 ms, 500 ms and 1 s apart,
+/// while it fails the way a later try may not: 429, 5xx, or no answer. Ranges
+/// are retried where their pressure on the remote is measured.
+fn retrying<T>(
+    mut op: impl FnMut() -> std::result::Result<T, ureq::Error>,
+) -> std::result::Result<T, ureq::Error> {
+    use ureq::Error::*;
+    let mut wait = 250;
+    loop {
+        match op() {
+            Err(
+                StatusCode(429 | 500 | 502 | 503 | 504)
+                | Io(_)
+                | Timeout(_)
+                | HostNotFound
+                | ConnectionFailed
+                | Protocol(_),
+            ) if wait <= 1000 => {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                wait *= 2;
+            }
+            done => return done,
+        }
+    }
+}
+
 pub enum StaticSource {
     Http {
         base: String,
@@ -101,7 +127,7 @@ impl StaticSource {
         match self {
             StaticSource::Http { base, agent, auth } => {
                 let url = format!("{base}/{rel}");
-                match Self::authed(auth, agent.get(&url)).call() {
+                match retrying(|| Self::authed(auth, agent.get(&url)).call()) {
                     Ok(resp) => {
                         let mut out = Vec::new();
                         resp.into_body()
@@ -131,8 +157,7 @@ impl StaticSource {
         match self {
             StaticSource::Http { base, agent, auth } => {
                 let url = format!("{base}/{rel}");
-                let resp = Self::authed(auth, agent.get(&url))
-                    .call()
+                let resp = retrying(|| Self::authed(auth, agent.get(&url)).call())
                     .map_err(|e| anyhow::anyhow!("GET {url}: {e}"))?;
                 let mut out = Vec::new();
                 resp.into_body()

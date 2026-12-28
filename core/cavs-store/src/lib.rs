@@ -4,14 +4,17 @@
 //! The packer uses it to deduplicate chunks at ingest time; a future
 //! server/client can reuse it for session `have-set` reconciliation and GC.
 
+pub mod delta;
 mod global;
 pub mod packfile;
 mod segindex;
+pub mod similar;
 pub mod sync;
+pub use delta::{DeltaHeader, FLAG_DELTA};
 pub use global::{
     AssetRecord, ChunkInfo, ChunkLocation, ChunkTransform, CoalesceStats, FragmentationReport,
-    GlobalStore, IndexReport, PackFragmentation, RepackOutcome, RepackPlan, Result, StoreError,
-    StoreLayout, StoreSegment, StoreStats, StoreTrack, JOURNAL_MIN_BYTES,
+    GlobalStore, IndexReport, NewChunk, PackFragmentation, PutStats, RepackOutcome, RepackPlan,
+    Result, StoreError, StoreLayout, StoreSegment, StoreStats, StoreTrack, JOURNAL_MIN_BYTES,
 };
 pub use sync::SyncMode;
 
