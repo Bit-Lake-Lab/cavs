@@ -46,6 +46,7 @@
 //! ledger records where each chunk lives, and reads follow the record.
 
 use crate::delta::{self, DeltaHeader, FLAG_BG4, FLAG_DELTA, FLAG_ZSTD};
+use crate::jpeg::FLAG_JPEG;
 use crate::packfile::{self, PackWriter, PREFERRED_PACK_SIZE};
 use crate::segindex;
 use crate::similar::{self, SimilarIndex};
@@ -74,6 +75,8 @@ pub enum StoreError {
     PackCorrupt(String),
     #[error("corrupt delta chunk: {0}")]
     DeltaCorrupt(String),
+    #[error("chunk stored in a form this version does not know (flags {0:#x})")]
+    UnknownForm(u32),
     #[error("corrupt index: {0}")]
     IndexCorrupt(String),
     #[error("store uses layout {store:?}, requested {requested:?}")]
@@ -1550,6 +1553,15 @@ impl GlobalStore {
         DeltaHeader::parse(&self.read_chunk_stored(hash)?.0)
     }
 
+    /// Visit the ledger's chunks.
+    pub(crate) fn for_each_chunk_info(&self, mut f: impl FnMut(ChunkHash, ChunkInfo)) {
+        for (hex, info) in self.chunks_iter() {
+            if let Some(hash) = from_hex(&hex) {
+                f(hash, info);
+            }
+        }
+    }
+
     /// Every chunk needed to rebuild `hashes` that is not among them: the
     /// bases of their deltas, and of those, down to standalone chunks.
     pub fn delta_bases(&self, hashes: &[ChunkHash]) -> Result<Vec<ChunkHash>> {
@@ -1597,8 +1609,8 @@ impl GlobalStore {
         delta::decode_delta(&stored, &base, len_raw)
     }
 
-    /// Read a chunk in a form that needs no other chunk, `(bytes, flags,
-    /// len_raw)`: as stored, or for a delta, rebuilt and compressed again.
+    /// Read a chunk in a form any client decodes, `(bytes, flags, len_raw)`:
+    /// as stored, or for a delta or a recompressed image, rebuilt.
     pub fn read_chunk_standalone(&self, hash: &ChunkHash) -> Result<(Vec<u8>, u32, u32)> {
         let read = self.read_chunk_stored(hash)?;
         self.standalone(hash, read)
@@ -1609,7 +1621,7 @@ impl GlobalStore {
         hash: &ChunkHash,
         (stored, flags, len_raw): (Vec<u8>, u32, u32),
     ) -> Result<(Vec<u8>, u32, u32)> {
-        if flags & FLAG_DELTA == 0 {
+        if flags & (FLAG_DELTA | FLAG_JPEG) == 0 {
             return Ok((stored, flags, len_raw));
         }
         let raw = self.read_chunk_raw(hash)?;
@@ -1646,15 +1658,19 @@ impl GlobalStore {
         if info.flags & FLAG_DELTA != 0 {
             info.len_stored = self.delta_header(hash, &info)?.standalone_len;
             info.flags &= !FLAG_DELTA;
+        } else if info.flags & FLAG_JPEG != 0 {
+            info.len_stored = info.len_raw;
+            info.flags = 0;
         }
         Ok(Some(info))
     }
 
     /// Where a chunk physically lives, when it lives in a pack (manifest
-    /// location hints). `None` for a delta: its bytes are not the chunk.
+    /// location hints). `None` for a delta or a recompressed image: a client that
+    /// goes by these hints could not decode its bytes.
     pub fn chunk_location(&self, hash: &ChunkHash) -> Option<ChunkLocation> {
         let info = self.chunk_get(&to_hex(hash))?;
-        if info.flags & FLAG_DELTA != 0 {
+        if info.flags & (FLAG_DELTA | FLAG_JPEG) != 0 {
             return None;
         }
         Some(ChunkLocation {

@@ -17,6 +17,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`cavs store recompress`** rewrites packed chunks in a smaller form, for content read less often
+  than it costs to keep: zstd at level 19, and JPEG images without loss, with Lepton. 60 photographs:
+  22.0 → 17.6 MB of packs, given back bit for bit and checked as they are written. Reading an
+  image back costs some 20 MB/s a core. `--dry-run` measures first; `GlobalStore::recompress` in
+  the library. As with deltas, a client older than this release cannot fetch a recompressed image
+  from a static export; `cavs-server` serves it to any client.
+- The `media` profile also takes JPEG files: the metadata in one chunk, the image in another, so
+  an edit to the metadata leaves the image's chunk alone.
 - **Stores keep a changed chunk as a delta.** When a new chunk resembles one the store has, found
   by content rather than by name or position, only the difference is written. Applies to
   `cavs store add` and to Git LFS uploads. Eight releases of a source tree: 33.6 → 6.0 MB of packs.
@@ -39,6 +47,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the file). A re-encoded video still shares nothing.
 - `cavs_format::Reader::for_each_chunk` and `write_segment`: read many chunks on every core, in
   order, with bounded memory.
+
+### Changed
+
+- The Rust crates need Rust 1.99.1 (was 1.89).
 
 ### Fixed
 

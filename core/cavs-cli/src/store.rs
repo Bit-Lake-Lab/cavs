@@ -126,6 +126,34 @@ pub fn export(store_dir: &Path, out: &Path, static_plans: bool) -> Result<()> {
     Ok(())
 }
 
+/// Rewrite packed chunks in a smaller form (zstd at a higher level, JPEG
+/// images with Lepton).
+pub fn recompress(store_dir: &Path, opts: &cavs_store::RecompressOptions) -> Result<()> {
+    let mut store = GlobalStore::open(store_dir)?;
+    let r = store.recompress(opts, &|_| false)?;
+    println!(
+        "{}: {} of {} chunks ({} images), {} -> {}",
+        if opts.dry_run {
+            "would recompress"
+        } else {
+            "recompressed"
+        },
+        r.chunks_recompressed,
+        r.chunks_examined,
+        r.jpeg_chunks,
+        human_bytes(r.bytes_before),
+        human_bytes(r.bytes_after)
+    );
+    if r.packs_rewritten > 0 {
+        println!(
+            "{} old packs quarantined; run `cavs store {} gc` to reclaim them",
+            r.packs_rewritten,
+            store_dir.display()
+        );
+    }
+    Ok(())
+}
+
 /// Migrate the ledger to the segmented, mmapped index (Round 3B).
 pub fn index_migrate(store_dir: &Path) -> Result<()> {
     let mut store = GlobalStore::open(store_dir)?;

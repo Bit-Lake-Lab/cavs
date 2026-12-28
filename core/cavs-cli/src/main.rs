@@ -1535,6 +1535,22 @@ enum StoreAction {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Rewrite packed chunks in a smaller form, for content that is read
+    /// less often than it costs to keep: zstd at a higher level, and JPEG
+    /// images without loss (about a fifth smaller, some 20 MB/s a core to
+    /// read back). Copy-on-write like `repack`; re-export affected assets
+    /// afterwards.
+    Recompress {
+        /// zstd level.
+        #[arg(long, default_value_t = 19, value_parser = clap::value_parser!(i32).range(1..=22))]
+        level: i32,
+        /// Leave JPEG images as they are.
+        #[arg(long)]
+        no_jpeg: bool,
+        /// Measure and report only; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 fn main() -> Result<()> {
@@ -1898,6 +1914,19 @@ fn main() -> Result<()> {
             StoreAction::IndexInspect => store::index_inspect(&dir),
             StoreAction::Fragmentation => store::fragmentation(&dir),
             StoreAction::Repack { dry_run } => store::repack(&dir, dry_run),
+            StoreAction::Recompress {
+                level,
+                no_jpeg,
+                dry_run,
+            } => store::recompress(
+                &dir,
+                &cavs_store::RecompressOptions {
+                    zstd_level: level,
+                    jpeg: !no_jpeg,
+                    dry_run,
+                    ..Default::default()
+                },
+            ),
         },
         Command::Manifest { action } => match action {
             ManifestAction::Export { input, out } => manifest_cmd::export(&input, out.as_deref()),

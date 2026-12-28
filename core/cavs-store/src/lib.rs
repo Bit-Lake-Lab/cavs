@@ -6,7 +6,9 @@
 
 pub mod delta;
 mod global;
+pub mod jpeg;
 pub mod packfile;
+mod recompress;
 mod segindex;
 pub mod similar;
 pub mod sync;
@@ -16,6 +18,7 @@ pub use global::{
     GlobalStore, IndexReport, NewChunk, PackFragmentation, PutStats, RepackOutcome, RepackPlan,
     Result, StoreError, StoreLayout, StoreSegment, StoreStats, StoreTrack, JOURNAL_MIN_BYTES,
 };
+pub use recompress::{RecompressOptions, RecompressReport};
 pub use sync::SyncMode;
 
 use cavs_hash::ChunkHash;

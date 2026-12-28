@@ -14,6 +14,7 @@ categories = ["filesystem", "caching"]
 cavs-hash = { workspace = true, features = ["parallel"] }
 cavs-proto = { workspace = true }
 libc = "0.2"
+lepton_jpeg = { workspace = true }
 rayon = { workspace = true }
 memmap2 = { workspace = true }
 serde = { workspace = true }
