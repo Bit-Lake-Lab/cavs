@@ -51,9 +51,12 @@
 
 use crate::{Result, StoreError};
 use cavs_hash::{hash_chunk, to_hex, ChunkHash, Hasher};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 
 pub const PACK_MAGIC: [u8; 8] = *b"CAVSPK1\0";
 pub const PACK_FOOTER_MAGIC: [u8; 8] = *b"CAVSPEND";
@@ -91,7 +94,6 @@ pub struct PackWriter {
 /// The process id and a counter: unique among the writers of this process and
 /// of every other one.
 fn writer_suffix() -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
     format!(
         "{}.{}",
@@ -238,23 +240,171 @@ pub fn index_path(packs_dir: &Path, pack_hex: &str) -> PathBuf {
 }
 
 /// Read a range of a pack's data region (offset is data-relative).
+///
+/// Opens the pack for this one read; a store reading many goes through
+/// [`PackFiles`].
 pub fn read_pack_range(pack_file: &Path, offset: u64, len: u64) -> Result<Vec<u8>> {
-    let mut file = File::open(pack_file)?;
-    let file_len = file.metadata()?.len();
-    let abs = PACK_HEADER_LEN + offset;
-    if file_len < PACK_HEADER_LEN + PACK_FOOTER_LEN
-        || abs > file_len - PACK_FOOTER_LEN
-        || len > file_len - PACK_FOOTER_LEN - abs
-    {
-        return Err(StoreError::PackCorrupt(format!(
-            "{}: range {offset}+{len} outside data region",
-            pack_file.display()
-        )));
+    OpenPack::open(pack_file)?.read(offset, len)
+}
+
+/// One pack open for reading. Packs never change once named, so the length
+/// is read once.
+struct OpenPack {
+    file: File,
+    path: PathBuf,
+    len: u64,
+    used: AtomicU64,
+}
+
+impl OpenPack {
+    fn open(path: &Path) -> std::io::Result<Self> {
+        let file = File::open(path)?;
+        let len = file.metadata()?.len();
+        Ok(Self {
+            file,
+            path: path.to_path_buf(),
+            len,
+            used: AtomicU64::new(0),
+        })
     }
-    file.seek(SeekFrom::Start(abs))?;
-    let mut buf = vec![0u8; len as usize];
-    file.read_exact(&mut buf)?;
-    Ok(buf)
+
+    fn read(&self, offset: u64, len: u64) -> Result<Vec<u8>> {
+        let end = self.len.saturating_sub(PACK_FOOTER_LEN);
+        let abs = PACK_HEADER_LEN.checked_add(offset);
+        let inside = abs
+            .and_then(|a| a.checked_add(len))
+            .is_some_and(|stop| stop <= end);
+        let (Some(abs), true) = (abs, inside) else {
+            return Err(StoreError::PackCorrupt(format!(
+                "{}: range {offset}+{len} outside data region",
+                self.path.display()
+            )));
+        };
+        let mut buf = vec![0u8; len as usize];
+        read_exact_at(&self.file, &mut buf, abs)?;
+        Ok(buf)
+    }
+}
+
+/// Fill `buf` from `offset`, leaving the file's position out of it: several
+/// threads read one open pack at once.
+#[cfg(unix)]
+fn read_exact_at(file: &File, buf: &mut [u8], offset: u64) -> std::io::Result<()> {
+    std::os::unix::fs::FileExt::read_exact_at(file, buf, offset)
+}
+
+#[cfg(windows)]
+fn read_exact_at(file: &File, mut buf: &mut [u8], mut offset: u64) -> std::io::Result<()> {
+    use std::os::windows::fs::FileExt;
+    while !buf.is_empty() {
+        match file.seek_read(buf, offset) {
+            Ok(0) => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => {
+                buf = &mut buf[n..];
+                offset += n as u64;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(any(unix, windows)))]
+compile_error!("cavs-store needs positioned file reads, which it has for Unix and Windows");
+
+/// How many packs a store keeps open: 256, or a quarter of the descriptors
+/// the process may have if that is less. macOS gives an application 256.
+fn open_pack_limit() -> usize {
+    const MOST: usize = 256;
+    #[cfg(unix)]
+    {
+        static LIMIT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        *LIMIT.get_or_init(|| {
+            let mut limit = libc::rlimit {
+                rlim_cur: 0,
+                rlim_max: 0,
+            };
+            // SAFETY: getrlimit writes the struct it is given and nothing else.
+            match unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } {
+                0 => usize::try_from(limit.rlim_cur / 4).map_or(MOST, |n| n.clamp(8, MOST)),
+                _ => 64,
+            }
+        })
+    }
+    #[cfg(not(unix))]
+    MOST
+}
+
+/// The packs a store has open for reading, at most [`open_pack_limit`].
+///
+/// Opening a pack costs several times what reading a small chunk from it
+/// does, and a store of small objects opened one for every chunk it read.
+#[derive(Default)]
+pub(crate) struct PackFiles {
+    open: RwLock<HashMap<String, Arc<OpenPack>>>,
+    clock: AtomicU64,
+}
+
+impl PackFiles {
+    /// Read a range of pack `hex`. A pack not in `packs_dir` is looked for in
+    /// `quarantine_dir`: a reader whose ledger is from before a repack still
+    /// names packs the repack has retired.
+    pub(crate) fn read(
+        &self,
+        packs_dir: &Path,
+        quarantine_dir: &Path,
+        hex: &str,
+        offset: u64,
+        len: u64,
+    ) -> Result<Vec<u8>> {
+        let now = self.clock.fetch_add(1, Ordering::Relaxed);
+        let held = self
+            .open
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(hex)
+            .cloned();
+        if let Some(pack) = held {
+            pack.used.store(now, Ordering::Relaxed);
+            return pack.read(offset, len);
+        }
+        let pack = match OpenPack::open(&pack_path(packs_dir, hex)) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                OpenPack::open(&quarantine_dir.join(format!("{hex}.cavspack"))).map_err(|_| e)?
+            }
+            other => other?,
+        };
+        pack.used.store(now, Ordering::Relaxed);
+        let pack = Arc::new(pack);
+        {
+            let mut open = self.open.write().unwrap_or_else(|p| p.into_inner());
+            if open.len() >= open_pack_limit() {
+                let oldest = open
+                    .iter()
+                    .min_by_key(|(_, p)| p.used.load(Ordering::Relaxed))
+                    .map(|(hex, _)| hex.clone());
+                if let Some(oldest) = oldest {
+                    open.remove(&oldest);
+                }
+            }
+            open.insert(hex.to_string(), pack.clone());
+        }
+        pack.read(offset, len)
+    }
+
+    /// Close every pack: the next read opens what is on disk then.
+    pub(crate) fn close(&self) {
+        self.open.write().unwrap_or_else(|p| p.into_inner()).clear();
+    }
+
+    /// Close one pack, whose file is about to go.
+    pub(crate) fn forget(&self, hex: &str) {
+        self.open
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(hex);
+    }
 }
 
 /// Verify a pack's header magic and footer hash by streaming the file.
