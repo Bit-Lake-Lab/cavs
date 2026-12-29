@@ -368,6 +368,12 @@ pub struct GlobalStore {
     /// lookups go through the mmapped segments + overlay instead of RAM.
     seg: Option<SegState>,
     open_pack: Option<PackWriter>,
+    /// Packs open for reading.
+    pack_files: packfile::PackFiles,
+    /// Small packs [`Self::merge_small_packs`] may merge, by size class.
+    small_packs: SmallPacks,
+    /// When it last looked for packs to delete.
+    swept: Option<std::time::Instant>,
     /// Where each chunk of `open_pack` starts, until the ledger knows.
     open_offsets: HashMap<ChunkHash, u64>,
     preferred_pack_size: u64,
@@ -568,6 +574,9 @@ impl GlobalStore {
                     overlay: BTreeMap::new(),
                 }),
                 open_pack: None,
+                pack_files: Default::default(),
+                small_packs: SmallPacks::new(root, read_only),
+                swept: None,
                 open_offsets: HashMap::new(),
                 preferred_pack_size: PREFERRED_PACK_SIZE,
                 delta_max_chain: delta::DEFAULT_MAX_CHAIN,
@@ -691,6 +700,9 @@ impl GlobalStore {
             index,
             seg: None,
             open_pack: None,
+            pack_files: Default::default(),
+            small_packs: SmallPacks::new(root, read_only),
+            swept: None,
             open_offsets: HashMap::new(),
             preferred_pack_size: PREFERRED_PACK_SIZE,
             delta_max_chain: delta::DEFAULT_MAX_CHAIN,
@@ -964,74 +976,252 @@ impl GlobalStore {
                 continue;
             }
 
-            // Copy live chunks into fresh packs (rolling over at the
-            // preferred size), then repoint the ledger.
-            let mut writer: Option<PackWriter> = None;
-            let mut finished: Vec<(String, Vec<packfile::PackEntry>)> = Vec::new();
-            // Chunks whose stored form changed: new length and flags.
-            let mut reencoded: HashMap<String, (u32, u32)> = HashMap::new();
-            for (hex, _) in &chunks {
-                let hash = from_hex(hex).ok_or_else(|| StoreError::BadHash(hex.clone()))?;
-                let (stored, flags, len_raw) = self.read_chunk_stored(&hash)?;
-                outcome.bytes_read += stored.len() as u64;
-                let (stored, flags) = match transform(&hash, &stored, flags, len_raw)? {
-                    Some((replacement, new_flags)) => {
-                        let len = u32::try_from(replacement.len()).map_err(|_| {
-                            StoreError::Io(std::io::Error::other("re-encoded chunk over 4 GiB"))
-                        })?;
-                        reencoded.insert(hex.clone(), (len, new_flags));
-                        outcome.chunks_reencoded += 1;
-                        (replacement, new_flags)
-                    }
-                    None => (stored, flags),
-                };
-                if writer.is_none() {
-                    writer = Some(PackWriter::create(&self.packs_dir())?);
-                }
-                let w = writer.as_mut().unwrap();
-                w.append(hash, &stored, len_raw, flags)?;
-                outcome.bytes_written += stored.len() as u64;
-                if w.data_len() >= self.preferred_pack_size {
-                    let (pack_hex, entries) = writer.take().unwrap().finish()?;
-                    finished.push((pack_hex, entries));
-                }
-            }
-            if let Some(w) = writer.take() {
-                if w.is_empty() {
-                    w.abort();
-                } else {
-                    let (pack_hex, entries) = w.finish()?;
-                    finished.push((pack_hex, entries));
-                }
-            }
-            outcome.chunks_moved += chunks.len() as u64;
-            outcome.packs_written += finished.len() as u64;
-
-            self.bases.clear();
-
-            // Repoint every moved chunk at its new pack, then persist the
-            // ledger before touching the old packs.
-            for (pack_hex, entries) in &finished {
-                for entry in entries {
-                    let hex = to_hex(&entry.hash);
-                    let form = reencoded.get(&hex).copied();
-                    self.chunk_update(&hex, |info| {
-                        info.pack = Some(pack_hex.clone());
-                        info.pack_offset = Some(entry.offset);
-                        if let Some((len_stored, flags)) = form {
-                            info.len_stored = len_stored;
-                            info.flags = flags;
-                        }
-                    });
-                }
-            }
-            self.save_index()?;
+            self.rewrite_packs(&chunks, transform, &mut outcome)?;
             for pack in &group {
                 self.quarantine_pack(pack)?;
                 outcome.quarantined.push(pack.clone());
             }
         }
         Ok(outcome)
+    }
+
+    /// Copy `chunks` into new packs and point the ledger at them, on disk
+    /// too when this returns; with every chunk of a pack among them, nothing
+    /// needs that pack any more. Returns the packs written.
+    fn rewrite_packs(
+        &mut self,
+        chunks: &[(String, ChunkInfo)],
+        transform: &mut ChunkTransform<'_>,
+        outcome: &mut RepackOutcome,
+    ) -> Result<Vec<String>> {
+        // Copy live chunks into fresh packs (rolling over at the
+        // preferred size), then repoint the ledger.
+        let mut writer: Option<PackWriter> = None;
+        let mut finished: Vec<(String, Vec<packfile::PackEntry>)> = Vec::new();
+        // Chunks whose stored form changed: new length and flags.
+        let mut reencoded: HashMap<String, (u32, u32)> = HashMap::new();
+        for (hex, _) in chunks {
+            let hash = from_hex(hex).ok_or_else(|| StoreError::BadHash(hex.clone()))?;
+            let (stored, flags, len_raw) = self.read_chunk_stored(&hash)?;
+            outcome.bytes_read += stored.len() as u64;
+            let (stored, flags) = match transform(&hash, &stored, flags, len_raw)? {
+                Some((replacement, new_flags)) => {
+                    let len = u32::try_from(replacement.len()).map_err(|_| {
+                        StoreError::Io(std::io::Error::other("re-encoded chunk over 4 GiB"))
+                    })?;
+                    reencoded.insert(hex.clone(), (len, new_flags));
+                    outcome.chunks_reencoded += 1;
+                    (replacement, new_flags)
+                }
+                None => (stored, flags),
+            };
+            if writer.is_none() {
+                writer = Some(PackWriter::create(&self.packs_dir())?);
+            }
+            let w = writer.as_mut().unwrap();
+            w.append(hash, &stored, len_raw, flags)?;
+            outcome.bytes_written += stored.len() as u64;
+            if w.data_len() >= self.preferred_pack_size {
+                let (pack_hex, entries) = writer.take().unwrap().finish()?;
+                finished.push((pack_hex, entries));
+            }
+        }
+        if let Some(w) = writer.take() {
+            if w.is_empty() {
+                w.abort();
+            } else {
+                let (pack_hex, entries) = w.finish()?;
+                finished.push((pack_hex, entries));
+            }
+        }
+        outcome.chunks_moved += chunks.len() as u64;
+        outcome.packs_written += finished.len() as u64;
+
+        self.bases.clear();
+
+        // Repoint every moved chunk at its new pack, then persist the
+        // ledger before touching the old packs.
+        for (pack_hex, entries) in &finished {
+            for entry in entries {
+                let hex = to_hex(&entry.hash);
+                let form = reencoded.get(&hex).copied();
+                self.chunk_update(&hex, |info| {
+                    info.pack = Some(pack_hex.clone());
+                    info.pack_offset = Some(entry.offset);
+                    if let Some((len_stored, flags)) = form {
+                        info.len_stored = len_stored;
+                        info.flags = flags;
+                    }
+                });
+            }
+        }
+        self.save_index()?;
+        Ok(finished.into_iter().map(|(hex, _)| hex).collect())
+    }
+
+    /// How many small packs make a merge worth it, in one size class.
+    pub const MERGE_MIN_PACKS: usize = 256;
+    /// The most a merge copies in one go.
+    pub const MERGE_MAX_BYTES: u64 = 32 * 1024 * 1024;
+    /// Size classes a merge works within. A pack is only copied together with
+    /// ones of its class and comes out in a higher one, or soon after, so a
+    /// chunk is copied a few times in its life however many saves follow.
+    const MERGE_CLASSES: [u64; 2] = [64 * 1024, 1024 * 1024];
+
+    /// Whether enough packs may have piled up for
+    /// [`Self::merge_small_packs`] to have something to do. Costs nothing:
+    /// it is a count of the packs this handle sealed.
+    pub fn small_packs_due(&self) -> bool {
+        self.index.layout == StoreLayout::Packfiles && self.small_packs.due()
+    }
+
+    /// Merge small packs, if [`Self::MERGE_MIN_PACKS`] of one size class have
+    /// piled up: every save seals a pack, so a store that takes many small
+    /// saves ends up with two files for each of them.
+    ///
+    /// Bounded, for a caller that runs it between saves: one class, at most
+    /// [`Self::MERGE_MAX_BYTES`], and it reads the packs' own indexes rather
+    /// than the ledger. The merged packs stay where they are for `grace_secs`,
+    /// for readers whose ledger is from before; a later merge, or
+    /// [`Self::gc`], deletes them.
+    pub fn merge_small_packs(&mut self, grace_secs: u64) -> Result<RepackOutcome> {
+        let mut outcome = RepackOutcome::default();
+        if self.index.layout != StoreLayout::Packfiles {
+            return Ok(outcome);
+        }
+        self.flush_packs()?;
+        self.small_packs.list(&self.root, &self.merged_lists()?)?;
+        let due = self.small_packs.classes.iter_mut();
+        let due = due.filter(|class| class.len() >= Self::MERGE_MIN_PACKS);
+        if let Some(class) = due.into_iter().next() {
+            let mut bytes = 0u64;
+            let fit = class
+                .iter()
+                .take_while(|(_, len)| {
+                    bytes += len;
+                    bytes <= Self::MERGE_MAX_BYTES
+                })
+                .count();
+            let candidates: Vec<(String, u64)> = class.drain(..fit).collect();
+            let packs_dir = self.packs_dir();
+            let indexes: Vec<_> = candidates
+                .par_iter()
+                .map(|(hex, _)| packfile::read_pack_index(&packfile::index_path(&packs_dir, hex)))
+                .collect();
+            let mut group: Vec<String> = Vec::new();
+            let mut chunks: Vec<(String, ChunkInfo)> = Vec::new();
+            for ((hex, _), index) in candidates.into_iter().zip(indexes) {
+                // Without its index there is no telling what a pack holds
+                // short of reading the ledger, which is `repack_plan`'s work.
+                let entries = match index {
+                    Ok((id, entries)) if to_hex(&id) == hex => entries,
+                    _ => continue,
+                };
+                let before = chunks.len();
+                for entry in entries {
+                    let chunk = to_hex(&entry.hash);
+                    if let Some(info) = self.chunk_get(&chunk) {
+                        if info.pack.as_deref() == Some(hex.as_str()) {
+                            chunks.push((chunk, info));
+                        }
+                    }
+                }
+                // Nothing the ledger knows: `gc` decides about that one.
+                if chunks.len() > before {
+                    group.push(hex);
+                }
+            }
+            if group.len() > 1 {
+                outcome.packs_rewritten += group.len() as u64;
+                let written =
+                    self.rewrite_packs(&chunks, &mut |_, _, _, _| Ok(None), &mut outcome)?;
+                for hex in &written {
+                    self.small_packs.add(&self.root, hex);
+                }
+                // Lost to a crash before this, the list leaves packs no chunk
+                // is in, which `gc` finds by itself.
+                self.write_merged_list(&group)?;
+            }
+        }
+        const SWEEP_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+        if grace_secs == 0 || self.swept.is_none_or(|at| at.elapsed() >= SWEEP_EVERY) {
+            self.sweep_merged(grace_secs)?;
+            self.swept = Some(std::time::Instant::now());
+        }
+        Ok(outcome)
+    }
+
+    /// Record that `packs` were merged into others just now. One file for all
+    /// of them: moving each to quarantine and stamping it there cost more than
+    /// the merge.
+    fn write_merged_list(&self, packs: &[String]) -> Result<()> {
+        let qdir = self.quarantine_dir();
+        std::fs::create_dir_all(&qdir)?;
+        let name = format!("{}-{}.merged", now_epoch(), &packs[0][..16]);
+        let tmp = qdir.join(format!("{name}.tmp"));
+        std::fs::write(&tmp, packs.join("\n"))?;
+        std::fs::rename(&tmp, qdir.join(name))?;
+        Ok(())
+    }
+
+    /// The lists [`Self::write_merged_list`] left, with when each was written.
+    fn merged_lists(&self) -> Result<Vec<(PathBuf, u64)>> {
+        let mut lists = Vec::new();
+        for entry in read_dir_if_any(&self.quarantine_dir())? {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "merged") {
+                continue;
+            }
+            let name = path.file_stem().and_then(|s| s.to_str());
+            let since = name.and_then(|n| n.split('-').next()?.parse().ok());
+            if let Some(since) = since {
+                lists.push((path, since));
+            }
+        }
+        Ok(lists)
+    }
+
+    /// Delete the packs merged at least `grace_secs` ago. Returns the bytes
+    /// of them.
+    fn sweep_merged(&self, grace_secs: u64) -> Result<u64> {
+        let now = now_epoch();
+        let packs_dir = self.packs_dir();
+        let mut bytes = 0u64;
+        for (list, since) in self.merged_lists()? {
+            if now.saturating_sub(since) < grace_secs {
+                continue;
+            }
+            let text = std::fs::read_to_string(&list)?;
+            let packs: Vec<&str> = text.lines().filter(|l| from_hex(l).is_some()).collect();
+            let freed: Vec<u64> = packs
+                .par_iter()
+                .map(|hex| {
+                    let index = packfile::index_path(&packs_dir, hex);
+                    // A pack is named after what it holds, so the same one can
+                    // have been written again since. One without an index is
+                    // left to `gc`, which goes by the ledger.
+                    let Ok((_, entries)) = packfile::read_pack_index(&index) else {
+                        return 0;
+                    };
+                    let live = entries.iter().any(|e| {
+                        let info = self.chunk_get(&to_hex(&e.hash));
+                        info.is_some_and(|i| i.pack.as_deref() == Some(*hex))
+                    });
+                    if live {
+                        return 0;
+                    }
+                    self.pack_files.forget(hex);
+                    let pack = packfile::pack_path(&packs_dir, hex);
+                    let len = std::fs::metadata(&pack).map_or(0, |m| m.len());
+                    let _ = std::fs::remove_file(&pack);
+                    let _ = std::fs::remove_file(&index);
+                    len
+                })
+                .collect();
+            bytes += freed.iter().sum::<u64>();
+            std::fs::remove_file(&list)?;
+        }
+        Ok(bytes)
     }
 
     /// A small structural report of the ledger, for `store index-inspect`.
@@ -1182,6 +1372,18 @@ impl GlobalStore {
 
     fn packs_dir(&self) -> PathBuf {
         self.root.join("packs")
+    }
+
+    fn read_pack(&self, pack: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
+        self.pack_files
+            .read(&self.packs_dir(), &self.quarantine_dir(), pack, offset, len)
+    }
+
+    /// Close the packs this handle keeps open for reading. The next read
+    /// opens them again, so a check of what is on disk — a file deleted or
+    /// replaced behind the store — starts with this.
+    pub fn close_pack_files(&self) {
+        self.pack_files.close();
     }
 
     // ------------------------------------------------------------------
@@ -1380,6 +1582,7 @@ impl GlobalStore {
             return Ok(());
         }
         let (pack_hex, entries) = writer.finish_with(self.sync_mode)?;
+        self.small_packs.add(&self.root, &pack_hex);
         for entry in entries {
             let hex = to_hex(&entry.hash);
             let resolved = self.chunk_update(&hex, |info| {
@@ -1416,11 +1619,7 @@ impl GlobalStore {
             .chunk_get(&hex)
             .ok_or_else(|| StoreError::MissingChunk(hex.clone()))?;
         let bytes = match (&info.pack, info.pack_offset) {
-            (Some(pack), Some(offset)) => packfile::read_pack_range(
-                &packfile::pack_path(&self.packs_dir(), pack),
-                offset,
-                info.len_stored as u64,
-            )?,
+            (Some(pack), Some(offset)) => self.read_pack(pack, offset, info.len_stored as u64)?,
             _ => match (&self.open_pack, self.open_offsets.get(hash)) {
                 (Some(pack), Some(&offset)) => pack.read(offset, info.len_stored as u64)?,
                 _ => std::fs::read(self.chunk_path(&hex))
@@ -1548,8 +1747,7 @@ impl GlobalStore {
     fn delta_header(&self, hash: &ChunkHash, info: &ChunkInfo) -> Result<DeltaHeader> {
         if let (Some(pack), Some(offset)) = (&info.pack, info.pack_offset) {
             let len = (info.len_stored as u64).min(DeltaHeader::LEN as u64);
-            let path = packfile::pack_path(&self.packs_dir(), pack);
-            return DeltaHeader::parse(&packfile::read_pack_range(&path, offset, len)?);
+            return DeltaHeader::parse(&self.read_pack(pack, offset, len)?);
         }
         DeltaHeader::parse(&self.read_chunk_stored(hash)?.0)
     }
@@ -1727,7 +1925,6 @@ impl GlobalStore {
         }
 
         for (pack, mut chunks) in by_pack {
-            let pack_file = packfile::pack_path(&self.packs_dir(), &pack);
             chunks.sort_by_key(|&(_, offset, ..)| offset);
             stats.pack_chunks_requested += chunks.len() as u64;
 
@@ -1749,7 +1946,7 @@ impl GlobalStore {
                     end = end.max(chunk_end);
                     j += 1;
                 }
-                let range = packfile::read_pack_range(&pack_file, start, end - start)?;
+                let range = self.read_pack(&pack, start, end - start)?;
                 stats.pack_ranges_read += 1;
                 stats.pack_bytes_read += end - start;
                 for &(pos, offset, stored_len, flags, len_raw) in &chunks[i..j] {
@@ -1859,7 +2056,7 @@ impl GlobalStore {
             // record, or into a pack if it writes a snapshot. Until then the
             // asset has no location, and reads come from here.
             self.pending_records
-                .insert(record.name.clone(), serde_json::to_vec_pretty(record)?);
+                .insert(record.name.clone(), serde_json::to_vec(record)?);
             self.index.records.remove(&record.name);
         }
         Ok(())
@@ -2034,6 +2231,7 @@ impl GlobalStore {
                 }
             }
         }
+        bytes += self.sweep_merged(grace_secs)?;
         self.quarantine_orphan_packs(grace_secs)?;
         bytes += self.sweep_quarantine(grace_secs)?;
         // Bookkeeping, not content: not counted in what gc reports reclaimed.
@@ -2107,6 +2305,7 @@ impl GlobalStore {
             if let Ok(meta) = std::fs::metadata(&path) {
                 bytes += meta.len();
             }
+            self.pack_files.forget(&hex);
             let _ = std::fs::remove_file(&path);
             let _ = std::fs::remove_file(qdir.join(format!("{hex}.cavsindex")));
             let _ = std::fs::remove_file(qdir.join(format!("{hex}.qsince")));
@@ -2285,6 +2484,8 @@ impl GlobalStore {
     /// decodes (a delta through its bases), and re-hashes to its identity; every referenced pack passes
     /// its header/footer check. Returns the number of chunks checked.
     pub fn verify(&self) -> Result<u64> {
+        // What is on disk now, not what was when a pack was opened.
+        self.close_pack_files();
         let hexes: Vec<String> = self.chunks_iter().map(|(hex, _)| hex).collect();
         hexes.par_iter().try_for_each(|hex| {
             let hash = from_hex(hex).ok_or_else(|| StoreError::BadHash(hex.clone()))?;
@@ -2926,6 +3127,104 @@ impl GlobalStore {
         let _ = std::fs::remove_file(self.root.join("index.json"));
         self.snapshot_bytes = encoded.len() as u64;
         self.journal_bytes = 0;
+        Ok(())
+    }
+}
+
+/// The entries of a directory; none if it is not there.
+fn read_dir_if_any(dir: &Path) -> Result<Vec<std::fs::DirEntry>> {
+    match std::fs::read_dir(dir) {
+        Ok(entries) => Ok(entries.flatten().collect()),
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(Vec::new())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Roughly how many packs a store has, from a sixteenth of their directories:
+/// pack ids are hashes, so any directory is as full as another.
+fn estimate_packs(root: &Path) -> usize {
+    const SAMPLED: usize = 16;
+    let files: usize = (0..SAMPLED)
+        .filter_map(|n| std::fs::read_dir(root.join("packs").join(format!("{n:02x}"))).ok())
+        .map(|entries| entries.flatten().count())
+        .sum();
+    // Two files a pack.
+    files * (256 / SAMPLED) / 2
+}
+
+/// The packs small enough to be merged, as far as a handle knows them.
+#[derive(Default)]
+struct SmallPacks {
+    /// Those this handle sealed, or found: id and size.
+    classes: [Vec<(String, u64)>; 2],
+    /// An estimate of those that were there before it opened the store, until
+    /// a merge lists them.
+    unlisted: usize,
+}
+
+impl SmallPacks {
+    fn new(root: &Path, read_only: bool) -> Self {
+        SmallPacks {
+            unlisted: if read_only { 0 } else { estimate_packs(root) },
+            ..Default::default()
+        }
+    }
+
+    fn due(&self) -> bool {
+        let listed = self.classes.iter().map(Vec::len).max().unwrap_or(0);
+        self.unlisted.max(listed) >= GlobalStore::MERGE_MIN_PACKS
+    }
+
+    fn add_sized(&mut self, hex: String, len: u64) {
+        let class = GlobalStore::MERGE_CLASSES.iter().position(|max| len < *max);
+        if let Some(class) = class {
+            self.classes[class].push((hex, len));
+        }
+    }
+
+    /// A pack that was just written.
+    fn add(&mut self, root: &Path, hex: &str) {
+        let path = packfile::pack_path(&root.join("packs"), hex);
+        if let Ok(meta) = std::fs::metadata(path) {
+            self.add_sized(hex.to_string(), meta.len());
+        }
+    }
+
+    /// Look for the ones not listed yet, leaving out those `merged` already.
+    fn list(&mut self, root: &Path, merged: &[(PathBuf, u64)]) -> Result<()> {
+        if self.unlisted == 0 {
+            return Ok(());
+        }
+        let mut gone: HashSet<String> = HashSet::new();
+        for (list, _) in merged {
+            gone.extend(std::fs::read_to_string(list)?.lines().map(String::from));
+        }
+        self.classes = Default::default();
+        for shard in read_dir_if_any(&root.join("packs"))? {
+            for entry in read_dir_if_any(&shard.path())? {
+                let path = entry.path();
+                if path.extension().is_none_or(|e| e != "cavspack") {
+                    continue;
+                }
+                let Some(hex) = path.file_stem().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                if gone.contains(hex) {
+                    continue;
+                }
+                if let Ok(meta) = entry.metadata() {
+                    self.add_sized(hex.to_string(), meta.len());
+                }
+            }
+        }
+        self.unlisted = 0;
         Ok(())
     }
 }

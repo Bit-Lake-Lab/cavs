@@ -17,6 +17,18 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `RecompressOptions::audio` and `RecompressReport::audio_chunks`. As with images, a client older
   than this release cannot fetch these chunks from a static export; `cavs-server` serves them to
   any client.
+- **`GlobalStore::merge_small_packs`** merges the packs that many small saves leave, at most 32 MiB
+  at a time, for a long-lived process to run between saves when `small_packs_due` says so. The packs
+  it merged stay readable where they are for a grace period, so a reader that opened the store
+  before goes on reading, and are then deleted by a later merge or by `gc`.
+- `GlobalStore::close_pack_files` drops the packs the store has open for reading.
+
+### Changed
+
+- **Reading small chunks opens each pack once.** The store keeps up to 256 packs open (a quarter of
+  the process's descriptor limit if that is less) and reads them by position, where it opened, sized
+  and closed one for every chunk. A pack that a repack moved to `quarantine/` is read from there.
+- Asset records are written as compact JSON. They read the same.
 
 ## [2.3.0] — Smaller stores, faster packing, media
 
