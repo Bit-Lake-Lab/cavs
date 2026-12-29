@@ -21,6 +21,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   at a time, for a long-lived process to run between saves when `small_packs_due` says so. The packs
   it merged stay readable where they are for a grace period, so a reader that opened the store
   before goes on reading, and are then deleted by a later merge or by `gc`.
+  Packs under 64 KiB that the handle wrote itself are merged from memory, of which it keeps at most
+  8 MiB. The merge orders its writes instead of waiting for the drive to flush each, and the ledger
+  is made stable before any pack is deleted.
 - `GlobalStore::close_pack_files` drops the packs the store has open for reading.
 
 ### Changed

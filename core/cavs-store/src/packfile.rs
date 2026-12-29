@@ -89,7 +89,12 @@ pub struct PackWriter {
     hasher: Hasher,
     data_len: u64,
     entries: Vec<PackEntry>,
+    /// The data region, while it is under [`KEPT_MAX`].
+    kept: Option<Vec<u8>>,
 }
+
+/// A writer remembers what it wrote while that is less than this.
+pub(crate) const KEPT_MAX: usize = 64 * 1024;
 
 /// The process id and a counter: unique among the writers of this process and
 /// of every other one.
@@ -125,6 +130,7 @@ impl PackWriter {
             hasher,
             data_len: 0,
             entries: Vec::new(),
+            kept: Some(Vec::new()),
         })
     }
 
@@ -148,6 +154,10 @@ impl PackWriter {
             self.out.write_all(stored)?;
             self.hasher.update(stored);
         }
+        match &mut self.kept {
+            Some(kept) if kept.len() + stored.len() < KEPT_MAX => kept.extend_from_slice(stored),
+            kept => *kept = None,
+        }
         self.data_len += stored.len() as u64;
         self.entries.push(PackEntry {
             hash,
@@ -166,6 +176,11 @@ impl PackWriter {
         let mut buf = vec![0u8; len as usize];
         file.read_exact(&mut buf)?;
         Ok(buf)
+    }
+
+    /// The data region of a small pack, to have without reading it back.
+    pub(crate) fn take_kept(&mut self) -> Option<Vec<u8>> {
+        self.kept.take()
     }
 
     /// Hand buffered bytes to the file, so [`Self::read`] sees every chunk
@@ -223,6 +238,11 @@ impl PackWriter {
         drop(self.out);
         let _ = std::fs::remove_file(&self.tmp_path);
     }
+}
+
+/// How long the file of a pack with `data_len` bytes of data is.
+pub(crate) fn pack_len(data_len: u64) -> u64 {
+    PACK_HEADER_LEN + data_len + PACK_FOOTER_LEN
 }
 
 /// `packs/<ab>/<hex>.cavspack` — prefix split keeps directories small.

@@ -55,6 +55,7 @@ use crate::sync::{sync_file, SyncMode};
 use cavs_hash::{from_hex, to_hex, ChunkHash};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -976,7 +977,8 @@ impl GlobalStore {
                 continue;
             }
 
-            self.rewrite_packs(&chunks, transform, &mut outcome)?;
+            let full = SyncMode::Full;
+            self.rewrite_packs(&chunks, &HashMap::new(), full, transform, &mut outcome)?;
             for pack in &group {
                 self.quarantine_pack(pack)?;
                 outcome.quarantined.push(pack.clone());
@@ -987,10 +989,27 @@ impl GlobalStore {
 
     /// Copy `chunks` into new packs and point the ledger at them, on disk
     /// too when this returns; with every chunk of a pack among them, nothing
-    /// needs that pack any more. Returns the packs written.
+    /// needs that pack any more. Returns the packs written. The stored form
+    /// of those in `held` is taken from there and not read. `mode` is how the
+    /// packs, and then the ledger, are synced.
     fn rewrite_packs(
         &mut self,
         chunks: &[(String, ChunkInfo)],
+        held: &HashMap<ChunkHash, &[u8]>,
+        mode: SyncMode,
+        transform: &mut ChunkTransform<'_>,
+        outcome: &mut RepackOutcome,
+    ) -> Result<Vec<String>> {
+        let before = std::mem::replace(&mut self.sync_mode, mode);
+        let written = self.rewrite_packs_unsettled(chunks, held, transform, outcome);
+        self.sync_mode = before;
+        written
+    }
+
+    fn rewrite_packs_unsettled(
+        &mut self,
+        chunks: &[(String, ChunkInfo)],
+        held: &HashMap<ChunkHash, &[u8]>,
         transform: &mut ChunkTransform<'_>,
         outcome: &mut RepackOutcome,
     ) -> Result<Vec<String>> {
@@ -1000,9 +1019,15 @@ impl GlobalStore {
         let mut finished: Vec<(String, Vec<packfile::PackEntry>)> = Vec::new();
         // Chunks whose stored form changed: new length and flags.
         let mut reencoded: HashMap<String, (u32, u32)> = HashMap::new();
-        for (hex, _) in chunks {
+        for (hex, info) in chunks {
             let hash = from_hex(hex).ok_or_else(|| StoreError::BadHash(hex.clone()))?;
-            let (stored, flags, len_raw) = self.read_chunk_stored(&hash)?;
+            let (stored, flags, len_raw) = match held.get(&hash) {
+                Some(stored) => (Cow::Borrowed(*stored), info.flags, info.len_raw),
+                None => {
+                    let (stored, flags, len_raw) = self.read_chunk_stored(&hash)?;
+                    (Cow::Owned(stored), flags, len_raw)
+                }
+            };
             outcome.bytes_read += stored.len() as u64;
             let (stored, flags) = match transform(&hash, &stored, flags, len_raw)? {
                 Some((replacement, new_flags)) => {
@@ -1011,7 +1036,7 @@ impl GlobalStore {
                     })?;
                     reencoded.insert(hex.clone(), (len, new_flags));
                     outcome.chunks_reencoded += 1;
-                    (replacement, new_flags)
+                    (Cow::Owned(replacement), new_flags)
                 }
                 None => (stored, flags),
             };
@@ -1022,7 +1047,7 @@ impl GlobalStore {
             w.append(hash, &stored, len_raw, flags)?;
             outcome.bytes_written += stored.len() as u64;
             if w.data_len() >= self.preferred_pack_size {
-                let (pack_hex, entries) = writer.take().unwrap().finish()?;
+                let (pack_hex, entries) = writer.take().unwrap().finish_with(self.sync_mode)?;
                 finished.push((pack_hex, entries));
             }
         }
@@ -1030,7 +1055,7 @@ impl GlobalStore {
             if w.is_empty() {
                 w.abort();
             } else {
-                let (pack_hex, entries) = w.finish()?;
+                let (pack_hex, entries) = w.finish_with(self.sync_mode)?;
                 finished.push((pack_hex, entries));
             }
         }
@@ -1097,44 +1122,57 @@ impl GlobalStore {
             let mut bytes = 0u64;
             let fit = class
                 .iter()
-                .take_while(|(_, len)| {
-                    bytes += len;
+                .take_while(|pack| {
+                    bytes += pack.len;
                     bytes <= Self::MERGE_MAX_BYTES
                 })
                 .count();
-            let candidates: Vec<(String, u64)> = class.drain(..fit).collect();
+            let candidates: Vec<SmallPack> = class.drain(..fit).collect();
             let packs_dir = self.packs_dir();
             let indexes: Vec<_> = candidates
                 .par_iter()
-                .map(|(hex, _)| packfile::read_pack_index(&packfile::index_path(&packs_dir, hex)))
+                .map(|pack| match &pack.held {
+                    Some(held) => Some(Cow::Borrowed(held.entries.as_slice())),
+                    None => {
+                        let index = packfile::index_path(&packs_dir, &pack.hex);
+                        // Without its index there is no telling what a pack
+                        // holds short of reading the ledger, which is
+                        // `repack_plan`'s work.
+                        let (id, entries) = packfile::read_pack_index(&index).ok()?;
+                        (to_hex(&id) == pack.hex).then_some(Cow::Owned(entries))
+                    }
+                })
                 .collect();
             let mut group: Vec<String> = Vec::new();
             let mut chunks: Vec<(String, ChunkInfo)> = Vec::new();
-            for ((hex, _), index) in candidates.into_iter().zip(indexes) {
-                // Without its index there is no telling what a pack holds
-                // short of reading the ledger, which is `repack_plan`'s work.
-                let entries = match index {
-                    Ok((id, entries)) if to_hex(&id) == hex => entries,
-                    _ => continue,
-                };
+            let mut held: HashMap<ChunkHash, &[u8]> = HashMap::new();
+            for (pack, entries) in candidates.iter().zip(&indexes) {
+                let Some(entries) = entries else { continue };
                 let before = chunks.len();
-                for entry in entries {
+                for entry in entries.iter() {
                     let chunk = to_hex(&entry.hash);
                     if let Some(info) = self.chunk_get(&chunk) {
-                        if info.pack.as_deref() == Some(hex.as_str()) {
+                        if info.pack.as_deref() == Some(pack.hex.as_str()) {
+                            if let Some(data) = &pack.held {
+                                held.insert(entry.hash, data.chunk(entry));
+                            }
                             chunks.push((chunk, info));
                         }
                     }
                 }
                 // Nothing the ledger knows: `gc` decides about that one.
                 if chunks.len() > before {
-                    group.push(hex);
+                    group.push(pack.hex.clone());
                 }
             }
             if group.len() > 1 {
                 outcome.packs_rewritten += group.len() as u64;
                 let written =
-                    self.rewrite_packs(&chunks, &mut |_, _, _, _| Ok(None), &mut outcome)?;
+                    // In order is enough, and costs a fraction: after a power cut
+                    // the ledger names the old packs, still there, or the new
+                    // one, which reached the disk before it did. Before any is
+                    // deleted the ledger is made stable; see `settle`.
+                    self.rewrite_packs(&chunks, &held, SyncMode::Barrier, &mut |_, _, _, _| Ok(None), &mut outcome)?;
                 for hex in &written {
                     self.small_packs.add(&self.root, hex);
                 }
@@ -1181,15 +1219,36 @@ impl GlobalStore {
         Ok(lists)
     }
 
+    /// Make the ledger, and all that was written before it, stable whatever the
+    /// mode it was written with, by this handle or another. A pack is deleted
+    /// because the ledger does not name it, and a power cut must not bring back
+    /// a ledger that does.
+    fn settle(&self) -> Result<()> {
+        for name in ["index.bin", JOURNAL_FILE] {
+            let path = self.root.join(name);
+            if path.exists() {
+                // Windows syncs only what is open for writing.
+                let file = std::fs::OpenOptions::new().write(true).open(&path)?;
+                sync_file(&file, SyncMode::Full)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Delete the packs merged at least `grace_secs` ago. Returns the bytes
     /// of them.
     fn sweep_merged(&self, grace_secs: u64) -> Result<u64> {
+        let mut settled = false;
         let now = now_epoch();
         let packs_dir = self.packs_dir();
         let mut bytes = 0u64;
         for (list, since) in self.merged_lists()? {
             if now.saturating_sub(since) < grace_secs {
                 continue;
+            }
+            if !settled {
+                self.settle()?;
+                settled = true;
             }
             let text = std::fs::read_to_string(&list)?;
             let packs: Vec<&str> = text.lines().filter(|l| from_hex(l).is_some()).collect();
@@ -1573,7 +1632,7 @@ impl GlobalStore {
     /// Close the currently open pack, if any, resolving the ledger
     /// locations of every chunk it holds. Idempotent.
     pub fn flush_packs(&mut self) -> Result<()> {
-        let Some(writer) = self.open_pack.take() else {
+        let Some(mut writer) = self.open_pack.take() else {
             return Ok(());
         };
         self.open_offsets.clear();
@@ -1581,8 +1640,12 @@ impl GlobalStore {
             writer.abort();
             return Ok(());
         }
+        let kept = writer.take_kept();
         let (pack_hex, entries) = writer.finish_with(self.sync_mode)?;
-        self.small_packs.add(&self.root, &pack_hex);
+        match kept {
+            Some(data) => self.small_packs.hold(&pack_hex, &entries, data),
+            None => self.small_packs.add(&self.root, &pack_hex),
+        }
         for entry in entries {
             let hex = to_hex(&entry.hash);
             let resolved = self.chunk_update(&hex, |info| {
@@ -2198,6 +2261,7 @@ impl GlobalStore {
     /// entry references it** (the roadmap's zero-live-pack policy; partial
     /// compaction is deliberately out of scope for 0.4.0).
     pub fn gc(&mut self, grace_secs: u64) -> Result<(u64, u64)> {
+        self.settle()?;
         let now = now_epoch();
         let doomed: Vec<String> = self
             .chunks_iter()
@@ -3162,14 +3226,58 @@ fn estimate_packs(root: &Path) -> usize {
 /// The packs small enough to be merged, as far as a handle knows them.
 #[derive(Default)]
 struct SmallPacks {
-    /// Those this handle sealed, or found: id and size.
-    classes: [Vec<(String, u64)>; 2],
+    /// Those this handle sealed, or found.
+    classes: [Vec<SmallPack>; 2],
     /// An estimate of those that were there before it opened the store, until
     /// a merge lists them.
     unlisted: usize,
 }
 
+struct SmallPack {
+    hex: String,
+    len: u64,
+    /// What this handle wrote into it, not to open two files to merge it: that
+    /// is most of what merging a pack of a few hundred bytes costs.
+    held: Option<HeldPack>,
+}
+
+struct HeldPack {
+    entries: Vec<packfile::PackEntry>,
+    data: Vec<u8>,
+}
+
+impl HeldPack {
+    fn chunk(&self, entry: &packfile::PackEntry) -> &[u8] {
+        let start = entry.offset as usize;
+        &self.data[start..start + entry.stored_len as usize]
+    }
+}
+
 impl SmallPacks {
+    /// The most the packs held take, and how many small packs there may be for
+    /// another to be held: twice what a merge waits for, since past that
+    /// nobody is merging.
+    const HELD_MAX_BYTES: usize = 8 * 1024 * 1024;
+    const HELD_MAX_PACKS: usize = 2 * GlobalStore::MERGE_MIN_PACKS;
+
+    /// A pack that was just written, with the data region it was given.
+    fn hold(&mut self, hex: &str, entries: &[packfile::PackEntry], mut data: Vec<u8>) {
+        let len = packfile::pack_len(data.len() as u64);
+        // Counted only while they are few: with nobody merging, they pile up.
+        let listed: usize = self.classes.iter().map(Vec::len).sum();
+        let room = listed < Self::HELD_MAX_PACKS && {
+            let packs = self.classes.iter().flatten();
+            let bytes: usize = packs.flat_map(|p| &p.held).map(|h| h.data.len()).sum();
+            bytes + data.len() <= Self::HELD_MAX_BYTES
+        };
+        data.shrink_to_fit();
+        let held = room.then(|| HeldPack {
+            entries: entries.to_vec(),
+            data,
+        });
+        self.push(hex.to_string(), len, held);
+    }
+
     fn new(root: &Path, read_only: bool) -> Self {
         SmallPacks {
             unlisted: if read_only { 0 } else { estimate_packs(root) },
@@ -3183,9 +3291,13 @@ impl SmallPacks {
     }
 
     fn add_sized(&mut self, hex: String, len: u64) {
+        self.push(hex, len, None);
+    }
+
+    fn push(&mut self, hex: String, len: u64, held: Option<HeldPack>) {
         let class = GlobalStore::MERGE_CLASSES.iter().position(|max| len < *max);
         if let Some(class) = class {
-            self.classes[class].push((hex, len));
+            self.classes[class].push(SmallPack { hex, len, held });
         }
     }
 
@@ -4615,6 +4727,32 @@ mod tests {
             keys.len(),
             t.elapsed() / keys.len() as u32
         );
+    }
+
+    #[test]
+    fn what_is_held_of_small_packs_is_bounded() {
+        let entry = |len: usize| packfile::PackEntry {
+            hash: [0; 32],
+            offset: 0,
+            stored_len: len as u32,
+            raw_len: len as u32,
+            flags: 0,
+        };
+        let held = |packs: &SmallPacks| {
+            let all = packs.classes.iter().flatten();
+            let held: Vec<_> = all.filter_map(|p| p.held.as_ref()).collect();
+            (held.len(), held.iter().map(|h| h.data.len()).sum::<usize>())
+        };
+        for len in [100, 60_000] {
+            let mut packs = SmallPacks::default();
+            for i in 0..3 * SmallPacks::HELD_MAX_PACKS {
+                packs.hold(&format!("{i:064x}"), &[entry(len)], vec![0; len]);
+            }
+            let (count, bytes) = held(&packs);
+            assert!(count <= SmallPacks::HELD_MAX_PACKS && bytes <= SmallPacks::HELD_MAX_BYTES);
+            assert!(count > 100);
+            assert_eq!(packs.classes[0].len(), 3 * SmallPacks::HELD_MAX_PACKS);
+        }
     }
 
     #[test]

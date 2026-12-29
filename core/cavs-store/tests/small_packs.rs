@@ -164,11 +164,88 @@ fn a_ledger_from_before_the_merge_gets_its_packs_back() {
     assert!(packs(dir.path()).len() >= hashes.len());
 }
 
-/// A pack whose index is gone or damaged is left where it is.
+/// The packs a handle sealed are merged from memory: neither they nor their
+/// indexes are read, so one gone from the disk is written again.
+#[test]
+fn a_merge_does_not_read_back_what_was_just_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, hashes) = fill(dir.path(), GlobalStore::MERGE_MIN_PACKS);
+    for pack in packs(dir.path()) {
+        std::fs::remove_file(pack.with_extension("cavsindex")).unwrap();
+        std::fs::remove_file(pack).unwrap();
+    }
+    let merged = store.merge_small_packs(3600).unwrap();
+    assert_eq!(merged.packs_rewritten as usize, hashes.len());
+    assert_reads(&store, &hashes);
+    drop(store);
+    let store = GlobalStore::open(dir.path()).unwrap();
+    assert_reads(&store, &hashes);
+    assert_eq!(store.verify().unwrap() as usize, hashes.len());
+}
+
+/// Packs of several chunks, some deltas of others, some removed since: found
+/// by a handle that wrote them and by one that has to read them.
+#[test]
+fn deltas_and_dead_chunks_merge_the_same_from_memory_and_from_disk() {
+    for reopen in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || GlobalStore::open_with_layout(dir.path(), Some(StoreLayout::Packfiles));
+        let mut store = open().unwrap();
+        store.set_sync_mode(cavs_store::SyncMode::Fsync);
+        // Noise, so that only what is alike makes a delta.
+        let noise = |seed: usize, len: usize| -> Vec<u8> {
+            (0..len / 32)
+                .flat_map(|b| hash_chunk(format!("{seed}/{b}").as_bytes()))
+                .collect()
+        };
+        let mut all: Vec<(ChunkHash, Vec<u8>)> = Vec::new();
+        for i in 0..GlobalStore::MERGE_MIN_PACKS {
+            let mut like = noise(i % 8, 8192);
+            like[4000..4032].copy_from_slice(&noise(1000 + i, 32));
+            let pack: Vec<(ChunkHash, Vec<u8>)> = [like, noise(5000 + i, 320)]
+                .into_iter()
+                .map(|body| (hash_chunk(&body), body))
+                .collect();
+            let chunks = pack.iter().map(|(hash, body)| cavs_store::NewChunk {
+                hash: *hash,
+                stored: body.clone(),
+                flags: 0,
+                len_raw: body.len() as u32,
+            });
+            store.put_chunks(chunks.collect()).unwrap();
+            store.flush_packs().unwrap();
+            all.extend(pack);
+        }
+        let deltas = store.stats().delta_chunks;
+        assert!(deltas > 100, "{deltas}");
+        if reopen {
+            // Nothing was published: make the ledger name the chunks.
+            save(&mut store, 0);
+            drop(store);
+            store = open().unwrap();
+        }
+        let merged = store.merge_small_packs(3600).unwrap();
+        assert!(merged.packs_rewritten as usize >= GlobalStore::MERGE_MIN_PACKS);
+        assert!(merged.chunks_moved as usize >= all.len());
+        store.merge_small_packs(0).unwrap();
+        for (hash, body) in &all {
+            let (stored, flags, len) = store.read_chunk_standalone(hash).unwrap();
+            assert_eq!((stored.as_slice(), flags), (body.as_slice(), 0));
+            assert_eq!(len as usize, body.len());
+        }
+        assert_eq!(store.stats().delta_chunks, deltas);
+        store.verify().unwrap();
+    }
+}
+
+/// A pack whose index is gone or damaged is left where it is by a handle that
+/// has to read it.
 #[test]
 fn a_pack_without_a_sound_index_is_not_merged() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut store, hashes) = fill(dir.path(), GlobalStore::MERGE_MIN_PACKS);
+    let (store, hashes) = fill(dir.path(), GlobalStore::MERGE_MIN_PACKS);
+    drop(store);
+    let mut store = GlobalStore::open(dir.path()).unwrap();
     let all = packs(dir.path());
     std::fs::remove_file(all[0].with_extension("cavsindex")).unwrap();
     std::fs::write(all[1].with_extension("cavsindex"), b"CAVSIDX1 torn").unwrap();
