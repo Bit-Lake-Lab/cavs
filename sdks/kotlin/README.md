@@ -8,14 +8,14 @@ Docs: [bitlakelab.com/cavs/sdk-kotlin](https://bitlakelab.com/cavs/sdk-kotlin).
 ## Install (Maven Central)
 
 ```kotlin
-implementation("com.bitlakelab:cav-core:2.3.0")
+implementation("com.bitlakelab:cav-core:2.4.0")
 ```
 
 ```xml
 <dependency>
   <groupId>com.bitlakelab</groupId>
   <artifactId>cav-core</artifactId>
-  <version>2.3.0</version>
+  <version>2.4.0</version>
 </dependency>
 ```
 

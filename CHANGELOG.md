@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.4.0] — Many small files, and audio
+
 ### Added
 
 - **`cavs store recompress` codes uncompressed audio with FLAC**, given back bit for bit and checked

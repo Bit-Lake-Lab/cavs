@@ -553,7 +553,7 @@ fmt.Println(preview.RecommendedRoute)
 ```
 
 ```kotlin
-// Kotlin/JVM — com.bitlakelab:cav-core:2.3.0  (Java 22+)
+// Kotlin/JVM — com.bitlakelab:cav-core:2.4.0  (Java 22+)
 CavsClient.create().use { cavs ->
     val preview = cavs.preview(PreviewRequest(oldPath = "Build_v1", newPath = "Build_v2"))
     println(preview.recommendedRoute)

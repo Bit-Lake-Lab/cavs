@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.bitlakelab"
-version = "2.3.0"
+version = "2.4.0"
 
 // Build and test on the current LTS JDK, but emit Java 22 bytecode: the FFM
 // native bridge (JEP 454) is final in Java 22, so that stays the minimum
